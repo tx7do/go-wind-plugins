@@ -18,9 +18,9 @@ func structuredCond(field string, op paginationV1.Operator, value string, values
 	}
 }
 
-// TestStructuredFilter_AllOperators walks every operator through the
+// TestStructuredFilter_AllOperators_Ops walks every operator through the
 // StructuredFilter dispatcher (unknown table => column whitelist fails open).
-func TestStructuredFilter_AllOperators(t *testing.T) {
+func TestStructuredFilter_AllOperators_Ops(t *testing.T) {
 	sf := NewStructuredFilter()
 	s := sql.Select().From(sql.Table("test_items"))
 

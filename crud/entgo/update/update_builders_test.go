@@ -66,7 +66,7 @@ func newScalarMessage(t *testing.T) *dynamicpb.Message {
 	return m
 }
 
-func TestBuildSetNullUpdater(t *testing.T) {
+func TestBuildSetNullUpdater_Builders(t *testing.T) {
 	require.Nil(t, BuildSetNullUpdater(nil))
 	require.Nil(t, BuildSetNullUpdater([]string{}))
 

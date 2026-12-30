@@ -137,8 +137,8 @@ func TestProcessor_RegexDialects(t *testing.T) {
 	}
 }
 
-// TestProcessor_DatePartAndJsonb walks date-part and jsonb expression branches.
-func TestProcessor_DatePartAndJsonb(t *testing.T) {
+// TestProcessor_DatePartAndJsonb_Ops walks date-part and jsonb expression branches.
+func TestProcessor_DatePartAndJsonb_Ops(t *testing.T) {
 	proc := NewProcessor()
 
 	for _, d := range []string{dialect.Postgres, dialect.MySQL, dialect.SQLite} {
