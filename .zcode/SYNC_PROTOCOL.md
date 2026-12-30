@@ -112,9 +112,10 @@ cd /d/GoProject/go-wind-plugins/<module> && go build ./... && go vet ./...
 
 上游仓 `/d/GoProject/go-crud`（git，HEAD 为最新状态）是数据访问层工具库，与镜像
 `/d/GoProject/go-wind-plugins/crud/*` **模块一一对应**：api / audit / cache / cassandra /
-clickhouse / doris / elasticsearch / entgo / gorm / influxdb / meilisearch / milvus /
-mongodb / neo4j / opensearch / pagination / qdrant / vector / viewer / weaviate，共 20 个
-（2026-12-30 轮随上游 261f389 新增 meilisearch）。上游根目录的
+chroma / clickhouse / doris / elasticsearch / entgo / gorm / influxdb / meilisearch /
+milvus / mongodb / nebula / neo4j / opensearch / pagination / qdrant / typesense / vector /
+viewer / weaviate，共 23 个（2026-12-30 晚轮随上游 975a2ef 新增 chroma、nebula、
+typesense；同日早轮随上游 261f389 新增 meilisearch）。上游根目录的
 interface.go（空壳）不镜像，根 README/Makefile/upgrade 脚本不镜像。上游各模块
 自带类内 sibling replace（`=> ../api` 等），相对路径在本仓布局下语义不变，归一化后
 直接成立，无需增删。本轴为**忠实镜像**：无第一轴的"必须丢弃/禁改"清单，上游对模块
@@ -152,8 +153,8 @@ import、require、replace）。上游对 `github.com/tx7do/go-wind-plugins/enco
 2. **`replace github.com/tx7do/go-crud => ../` 一律删除**（归一化后形如
    `replace github.com/tx7do/go-wind-plugins/crud => ../`）——它指向上游根模块，
    镜像没有 crud 根模块，留下即悬空。上游有 11 个模块带此行。
-3. **go.work（本仓根文件，非上游文件）**：`use` 含 20 个 `./crud/<module>` 路径；
-   `go` 行须 ≥ 各成员 go 指令最大值（当前 1.26.11，由 entgo/meilisearch 等的 go 指令决定）。
+3. **go.work（本仓根文件，非上游文件）**：`use` 含 23 个 `./crud/<module>` 路径；
+   `go` 行须 ≥ 各成员 go 指令最大值（当前 1.26.11，由 entgo/meilisearch/chroma/typesense 等的 go 指令决定）。
    上游新增/移除模块或调整 go 指令时，同步维护本仓 go.work。
 4. **镜像测试文件保留分叉侧 KRATOS_IT 门控 hunk**（`skipWithoutIntegration`/
    `os.Getenv("KRATOS_IT")` 跳过块及配套注释与 import，来自 2026-10-01 的全仓门控
@@ -168,9 +169,10 @@ import、require、replace）。上游对 `github.com/tx7do/go-wind-plugins/enco
    因此与上游 blob 存在**单行 import 位置差**——属预期固定差异，同步时跳过该位置差
    （不回写 blob 顺序），无需上游修复。同步流程要求：**移植任何 .go 文件后必跑
    `gofmt -l`**；若脏且差异仅为 import 位置（本类翻转），`gofmt -w` 归一化并把该
-   文件记入本条清单。当前实例（2026-12-30，4 个）：gorm/repository_cache_test.go、
-   meilisearch/sorting/structured_sorting.go、pagination/filter/operator_converter_test.go、
-   pagination/sorting/order_by_string_converter.go
+   文件记入本条清单。当前实例（2026-12-30，7 个）：chroma/repository_test.go、
+   gorm/repository_cache_test.go、meilisearch/sorting/structured_sorting.go、
+   pagination/filter/operator_converter_test.go、pagination/sorting/order_by_string_converter.go、
+   typesense/client_test.go、typesense/sorting/structured_sorting.go
    （2026-10-02 的 13 实例中其余 10 个已随后续轮次消失）。
 
 6. **crud/milvus/go.mod 的 `github.com/cockroachdb/errors` 钉在 v1.11.x 及以上**
@@ -196,6 +198,16 @@ import、require、replace）。上游对 `github.com/tx7do/go-wind-plugins/enco
 
 另：镜像侧存在上游没有的额外文件（分叉自建单测、example_test.go、带门控的测试变体）。
 协议的 diff 方向（上游→镜像）天然不涉及它们，同步不得删除或上报为差异。
+
+**2026-12-30 晚轮同步纪要**：同步上游 f29a63d..975a2ef——新增 3 个数据库引擎模块
+`chroma`（e07d8b5/9f88e45）、`nebula`（9f88e45）、`typesense`（a1ede04），
+模块总数扩至 23（`go.work` 已补入 3 个 `./crud/<module>`），以及 7 个已有模块
+（clickhouse/doris/entgo/gorm/influxdb/mongodb/opensearch）的新增 `extra_test.go` /
+单测文件。镜像侧适配：保留分叉自建 `crud/mongodb/query/query_extra_test.go`（391 行，
+未用上游 60 行版本覆盖）；`entgo` 中分叉自建单测与上游新增 `extra_test.go` 函数重名，
+分别重命名为 `TestBuildSetNullUpdater_Builders`、`TestProcessor_DatePartAndJsonb_Ops`、
+`TestStructuredFilter_AllOperators_Ops`；3 个 import 块字母序翻转文件已 `gofmt -w`。
+受影响 10 个模块 `go build`/`go vet`/`go test` 全部通过。
 
 **2026-12-30 同步轮纪要**：同步上游 dfafe04..f29a63d（ID/租户全库 int64 破坏性迁移
 9032cf8 及其收敛补丁、审计修复批次 60cdf5e/2853950 等、meilisearch 新模块 261f389、
