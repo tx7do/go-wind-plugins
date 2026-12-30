@@ -3,7 +3,7 @@
 本仓有两条独立同步轴，方法论相同（归一化 sed + 逐文件 diff），规则集不同：
 
 - 第一同步轴：kratos-transport（框架传输层与中间件类模块，含大量结构性丢弃/保留规则）
-- 第二同步轴：go-crud（数据访问层，crud/ 忠实镜像，固定差异仅三条）
+- 第二同步轴：go-crud（数据访问层，crud/ 忠实镜像，固定差异见下方清单）
 
 ---
 
@@ -112,8 +112,9 @@ cd /d/GoProject/go-wind-plugins/<module> && go build ./... && go vet ./...
 
 上游仓 `/d/GoProject/go-crud`（git，HEAD 为最新状态）是数据访问层工具库，与镜像
 `/d/GoProject/go-wind-plugins/crud/*` **模块一一对应**：api / audit / cache / cassandra /
-clickhouse / doris / elasticsearch / entgo / gorm / influxdb / milvus / mongodb / neo4j /
-opensearch / pagination / qdrant / vector / viewer / weaviate，共 19 个。上游根目录的
+clickhouse / doris / elasticsearch / entgo / gorm / influxdb / meilisearch / milvus /
+mongodb / neo4j / opensearch / pagination / qdrant / vector / viewer / weaviate，共 20 个
+（2026-12-30 轮随上游 261f389 新增 meilisearch）。上游根目录的
 interface.go（空壳）不镜像，根 README/Makefile/upgrade 脚本不镜像。上游各模块
 自带类内 sibling replace（`=> ../api` 等），相对路径在本仓布局下语义不变，归一化后
 直接成立，无需增删。本轴为**忠实镜像**：无第一轴的"必须丢弃/禁改"清单，上游对模块
@@ -151,23 +152,26 @@ import、require、replace）。上游对 `github.com/tx7do/go-wind-plugins/enco
 2. **`replace github.com/tx7do/go-crud => ../` 一律删除**（归一化后形如
    `replace github.com/tx7do/go-wind-plugins/crud => ../`）——它指向上游根模块，
    镜像没有 crud 根模块，留下即悬空。上游有 11 个模块带此行。
-3. **go.work（本仓根文件，非上游文件）**：`use` 含 19 个 `./crud/<module>` 路径；
-   `go` 行须 ≥ 各成员 go 指令最大值（当前 1.26.4，由 entgo 的 go 指令决定）。
+3. **go.work（本仓根文件，非上游文件）**：`use` 含 20 个 `./crud/<module>` 路径；
+   `go` 行须 ≥ 各成员 go 指令最大值（当前 1.26.11，由 entgo/meilisearch 等的 go 指令决定）。
    上游新增/移除模块或调整 go 指令时，同步维护本仓 go.work。
 4. **镜像测试文件保留分叉侧 KRATOS_IT 门控 hunk**（`skipWithoutIntegration`/
    `os.Getenv("KRATOS_IT")` 跳过块及配套注释与 import，来自 2026-10-01 的全仓门控
-   提交）。上游无门控版本的测试文件不移植覆盖；含该类 hunk 的 diff 按固定差异跳过。
+   提交）。**2026-12-30 起注意：门控已大面积反向移植进上游**——各引擎
+   repository_test.go / fakeexecutor_test.go 等的上游 blob 自带同款门控，这类文件
+   直接覆盖即可（门控行随 blob 走）；仅当上游 blob 无门控而镜像有时才需手工合并
+   （实例：clickhouse/client_test.go 已于 2026-12-30 双侧补齐 KRATOS_IT 门控，
+   上游 f29a63d）。
 5. **镜像侧对 sed 路径改写导致 import 块字母序翻转的文件保持 gofmt 排序**。
    `go-crud` 改写为 `go-wind-plugins/crud` 后，与 `go-utils`/`go-wind` 等路径的相对
    字母序翻转，gofmt 要求该 import 行换位；上游 blob 按其自身路径排序是干净的，镜像
    因此与上游 blob 存在**单行 import 位置差**——属预期固定差异，同步时跳过该位置差
    （不回写 blob 顺序），无需上游修复。同步流程要求：**移植任何 .go 文件后必跑
    `gofmt -l`**；若脏且差异仅为 import 位置（本类翻转），`gofmt -w` 归一化并把该
-   文件记入本条清单。当前实例（2026-10-02，13 个）：gorm/repository_cache_test.go；
-   influxdb/{field/field_selector.go,filter/filter_processor.go,sorting/structured_sorting.go}；
-   mongodb/{field/field_selector.go,filter/filter_processor.go,repository_test.go,sorting/structured_sorting.go}；
-   opensearch/{field/field_selector.go,opensearch_client_test.go,sorting/structured_sorting.go}；
-   pagination/{filter/operator_converter_test.go,sorting/order_by_string_converter.go}。
+   文件记入本条清单。当前实例（2026-12-30，4 个）：gorm/repository_cache_test.go、
+   meilisearch/sorting/structured_sorting.go、pagination/filter/operator_converter_test.go、
+   pagination/sorting/order_by_string_converter.go
+   （2026-10-02 的 13 实例中其余 10 个已随后续轮次消失）。
 
 6. **crud/milvus/go.mod 的 `github.com/cockroachdb/errors` 钉在 v1.11.x 及以上**
    （上游 v1.9.1）。上游无 go.work、模块孤立编译从未暴露：本仓 workspace 里
@@ -181,8 +185,30 @@ import、require、replace）。上游对 `github.com/tx7do/go-wind-plugins/enco
    而 weaviate-go-client v4.16.1（已是最末版，无升级路径）的 grpc batch 按
    v1.27.0 的 API 编写。replace 对 langchaingo 侧无影响（已验证其照常编译）。
 
+8. **go1.27+ 工具链 gofmt 会把注释中的 ASCII `''`（相邻两个单引号）归一化为
+   U+201D（`”`）**。上游 blob（go1.26 及更早工具链视角干净）经 sed 落盘后在本机
+   go1.27.5 下 `gofmt -l` 报脏、`gofmt -w` 会改写注释字节。处置：镜像一律
+   gofmt -w（保持全净），并**把同样的归一化提交回上游**（2026-12-30 已随
+   b0f5917 修复 entgo/filter/structured_filter.go 与 structured_filter_test.go），
+   使归一化 diff 归零；后续轮次再遇此类文件直接覆盖即为 `”` 版本，无需特判。
+   注意甄别：上游工作区因 autocrlf 检出的 CRLF 会让 `gofmt -l` 报整文件脏，
+   属行尾假象——用 `git show HEAD:<path>` 的 blob 单独验证后再下结论。
+
 另：镜像侧存在上游没有的额外文件（分叉自建单测、example_test.go、带门控的测试变体）。
 协议的 diff 方向（上游→镜像）天然不涉及它们，同步不得删除或上报为差异。
+
+**2026-12-30 同步轮纪要**：同步上游 dfafe04..f29a63d（ID/租户全库 int64 破坏性迁移
+9032cf8 及其收敛补丁、审计修复批次 60cdf5e/2853950 等、meilisearch 新模块 261f389、
+依赖升级 6cceea6）。api 仅 go.mod 依赖升级、protos 未变，未走 buf。20/20 模块
+build+vet+test 全绿（go.work go 行抬至 1.26.11）。镜像侧适配四处：分叉自建测试
+stub 跟随 int64 契约（viewer/viewer_test.go 的 scopedEntity uint32→int64、
+gorm/mixin/tenant_hook_test.go、entgo/rule/tenant_eval_test.go 的 uint64→int64）；
+opensearch 上游恢复的 utils_test.go 与分叉自建 opensearch_client_faket_test.go
+TestParseErrorMessage 重名 → 分叉版改名 `_Fake`；mongodb/filter 分叉 extra 测试的
+空 IN 期望值跟随上游 2853950 新形态（`$expr` 由数组包裹改为对象直填；
+filter_processor.go 路径上游未动、旧形态保留）；clickhouse/client_test.go
+KRATOS_IT 门控双侧补齐（clickhouse-go v2.48→v2.53 后无服务 Ping 由快速失败变为
+分钟级阻塞）。
 
 ## crud/api 生成代码（gen/）的特殊流程
 
