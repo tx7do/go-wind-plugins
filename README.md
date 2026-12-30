@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="docs/brand/vortex-tile.svg" width="120" alt="Go Wind Plugins · 风行插件库" />
+<img src="docs/brand/vortex-tile.svg" width="120" alt="Go Wind Plugins" />
 
-# Go Wind Plugins · 风行插件库
+# Go Wind Plugins
 
-[English](./README_en.md) | **中文** | [日本語](./README_ja.md)
+**English** | [中文](./README_zh.md) | [日本語](./README_ja.md)
 
 </div>
 
@@ -18,190 +18,183 @@
 
 ---
 
-## 项目简介
+## Overview
 
-**go-wind-plugins** 是 [go-wind](https://github.com/tx7do/go-wind) 微服务框架的官方插件库，为配置中心、服务注册发现、日志系统和传输层提供统一的抽象接口与多引擎适配实现。
+**go-wind-plugins** is the official plugin library for the [go-wind](https://github.com/tx7do/go-wind) microservice framework. It provides unified abstraction interfaces and multi-engine implementations for configuration centers, service discovery, logging systems, and transport layers.
 
-采用**乐高式组合设计**——每个插件只实现核心框架定义的标准接口，你可以根据实际技术栈自由选择底层引擎，切换引擎时无需改动业务代码。
-
----
-
-## 项目亮点
-
-- **统一接口**：八大领域（Config / Registry / Log / Metrics / Transport / Broker / Encoding / Tracer）均由核心框架定义标准接口，插件只做实现
-- **多引擎支持**：12 种配置中心、8 种注册中心、14 种日志后端、3 种指标后端、4 种 HTTP 驱动、20+ 种传输层协议、12 种消息代理、11 种编解码、3 种 AI SDK、1 种 OTLP 追踪协议、8 种数据存储引擎，覆盖主流技术栈
-- **零侵入**：业务代码只依赖接口，不依赖具体引擎 SDK
-- **独立版本**：每个子模块独立 `go.mod`，按需引入，避免依赖膨胀
-- **Workspace 协同**：通过 `go.work` 管理多模块，开发体验如单仓项目
+Built with a **Lego-like composition design** — each plugin implements only the standard interfaces defined by the core framework. You can freely choose the underlying engine based on your tech stack, and switching engines requires no business code changes.
 
 ---
 
-## 核心接口
+## Key Features
 
-### 配置中心接口（Config）
-
-| 接口 | 方法 | 说明 |
-|------|------|------|
-| `Reader` | `Load(ctx, key) ([]byte, error)` | 按 key 一次性加载配置 |
-| `Watcher` | `Watch(ctx, key) (<-chan struct{}, error)` | 信号模式，值变更时通知 |
-| `ValueWatcher` | `WatchValue(ctx, key) (<-chan []byte, error)` | 推值模式，直接推送新值 |
-| `Closer` | `Close() error` | 资源释放 |
-| `Decoder` | `Decode(data, out) error` | 原始字节反序列化 |
-
-### 服务注册发现接口（Registry）
-
-| 接口 | 方法 | 说明 |
-|------|------|------|
-| `Registrar` | `Register(ctx, *Instance)` / `Deregister(ctx, *Instance)` | 服务注册与注销 |
-| `Discovery` | `GetService(ctx, name)` / `Watch(ctx, name)` | 服务发现与监听 |
-| `Watcher` | `Next(ctx) ([]*Instance, error)` / `Stop()` | 实例变更流 |
-
-### 日志接口（Log）
-
-| 接口 | 方法 | 说明 |
-|------|------|------|
-| `Logger` | `Debug/Info/Warn/Error(ctx, msg, keyvals...)` | 四级日志输出 |
-| `Logger` | `With(keyvals...) Logger` | 附加上下文字段 |
-| `Logger` | `Enabled(Level) bool` | 级别判断 |
-
-### 传输层接口（Transport）
-
-| 接口 | 方法 | 说明 |
-|------|------|------|
-| `Server` (HTTP) | `Handle / GET / POST / PUT / DELETE...` | 路由注册 |
-| `Server` (HTTP) | `Start(ctx)` / `Stop(ctx)` / `Endpoint()` | 生命周期管理 |
-| `Driver` (HTTP) | `Handle / Start / Stop` | 框架适配驱动 |
-
-### 分布式追踪接口（Tracer）
-
-> 基于 OpenTelemetry 标准，不定义自定义接口，直接使用原生 OTel 类型。
-
-| 类型 | 方法 | 说明 |
-|------|------|------|
-| `*sdktrace.TracerProvider` | `Tracer(name) trace.Tracer` | 创建标准 OTel Tracer |
-| `*sdktrace.TracerProvider` | `Shutdown(ctx)` | 关闭 provider，刷新未导出 span |
-| `trace.Tracer` | `Start(ctx, name, opts...)` | 创建 Span，注入 trace 上下文 |
-
-### 消息代理接口（Broker）
-
-| 接口 | 方法 | 说明 |
-|------|------|------|
-| `Broker` | `Name() string` | 获取 Broker 名称 |
-| `Broker` | `Address() string` | 获取 Broker 地址 |
-| `Broker` | `Init(...Option) error` | 初始化 Broker |
-| `Broker` | `Connect() / Disconnect() error` | 连接 / 断开 Broker |
-| `Broker` | `Publish(ctx, topic, *Message, ...PublishOption) error` | 发布消息到主题 |
-| `Broker` | `Subscribe(topic, Handler, Binder, ...SubscribeOption) (Subscriber, error)` | 订阅主题 |
-| `Broker` | `Request(ctx, topic, *Message, ...RequestOption) (*Message, error)` | 请求-响应模式 |
-| `Message` | `Headers / Body / Key` | 消息头、消息体、分区键 |
-| `Event` | `Topic() / Message() / Ack() / Error()` | 订阅者收到的事件 |
-| `Subscriber` | `Unsubscribe() error` | 取消订阅 |
-
-### 指标监控接口（Metrics）
-
-| 接口 | 方法 | 说明 |
-|------|------|------|
-| `Metrics` | `Counter(ctx, name, value, labels)` | 单调递增计数器（请求数、错误数） |
-| `Metrics` | `Histogram(ctx, name, value, labels)` | 直方图分布（延迟、负载大小） |
-| `Metrics` | `Gauge(ctx, name, value, labels)` | 当前瞬时值（队列深度、活跃连接数） |
-| `Closer` | `Close() error` | 关闭并刷新未发送数据 |
-
-### 编解码接口（Encoding）
-
-| 接口/函数 | 方法 | 说明 |
-|------|------|------|
-| `Codec` | `Marshal(v) ([]byte, error)` | 序列化 |
-| `Codec` | `Unmarshal(data, v) error` | 反序列化 |
-| `Codec` | `Name() string` | 编解码器名称（json/proto/yaml） |
-| 包函数 | `RegisterCodec(c)` / `GetCodec(name)` | 全局注册表 |
+- **Unified Interfaces**: Six domains (Config / Registry / Log / Metrics / Transport / Tracer) with standard interfaces defined by the core framework
+- **Multi-Engine Support**: 6 config centers, 8 registry providers, 6 logging backends, 3 metrics backends, 3 HTTP drivers, 1 OTLP tracing protocol, 12 message brokers — covering mainstream tech stacks
+- **Zero Intrusion**: Business code depends only on interfaces, never on specific engine SDKs
+- **Independent Versioning**: Each submodule has its own `go.mod`, import only what you need
+- **Workspace Synergy**: Managed via `go.work` for a single-repo development experience
 
 ---
 
-### AI接口（大模型集成）
+## Core Interfaces
 
-> 三家框架的返回类型互不兼容——因此不定义抽象接口。
-> 各模块各自定义**同构**的 `Config` 配置类型（字段一致、定义独立）。
+### Config
+
+| Interface | Methods | Description |
+|-----------|---------|-------------|
+| `Reader` | `Load(ctx, key) ([]byte, error)` | One-shot config loading by key |
+| `Watcher` | `Watch(ctx, key) (<-chan struct{}, error)` | Signal-mode change notification |
+| `ValueWatcher` | `WatchValue(ctx, key) (<-chan []byte, error)` | Push-mode change with value delivery |
+| `Closer` | `Close() error` | Resource cleanup |
+| `Decoder` | `Decode(data, out) error` | Raw bytes deserialization |
+
+### Registry
+
+| Interface | Methods | Description |
+|-----------|---------|-------------|
+| `Registrar` | `Register(ctx, *Instance)` / `Deregister(ctx, *Instance)` | Service registration lifecycle |
+| `Discovery` | `GetService(ctx, name)` / `Watch(ctx, name)` | Service discovery and watching |
+| `Watcher` | `Next(ctx) ([]*Instance, error)` / `Stop()` | Instance change stream |
+
+### Log
+
+| Interface | Methods | Description |
+|-----------|---------|-------------|
+| `Logger` | `Debug/Info/Warn/Error(ctx, msg, keyvals...)` | Four-level logging |
+| `Logger` | `With(keyvals...) Logger` | Attach context fields |
+| `Logger` | `Enabled(Level) bool` | Level filtering |
+
+### Transport
+
+| Interface | Methods | Description |
+|-----------|---------|-------------|
+| `Server` (HTTP) | `Handle / GET / POST / PUT / DELETE...` | Route registration |
+| `Server` (HTTP) | `Start(ctx)` / `Stop(ctx)` / `Endpoint()` | Lifecycle management |
+| `Driver` (HTTP) | `Handle / Start / Stop` | Framework adapter driver |
+
+### Tracer
+
+> Based on the OpenTelemetry standard. No custom interface — uses native OTel types directly.
+
+| Type | Methods | Description |
+|------|---------|-------------|
+| `*sdktrace.TracerProvider` | `Tracer(name) trace.Tracer` | Create a standard OTel Tracer |
+| `*sdktrace.TracerProvider` | `Shutdown(ctx)` | Shutdown provider, flush pending spans |
+| `trace.Tracer` | `Start(ctx, name, opts...)` | Create span, inject trace context |
+
+### Broker
+
+| Interface | Methods | Description |
+|------|------|------|
+| `Broker` | `Name() string` | Get broker name |
+| `Broker` | `Address() string` | Get broker address |
+| `Broker` | `Init(...Option) error` | Initialize broker |
+| `Broker` | `Connect() / Disconnect() error` | Connect / Disconnect |
+| `Broker` | `Publish(ctx, topic, *Message, ...PublishOption) error` | Publish message to topic |
+| `Broker` | `Subscribe(topic, Handler, Binder, ...SubscribeOption) (Subscriber, error)` | Subscribe to topic |
+| `Broker` | `Request(ctx, topic, *Message, ...RequestOption) (*Message, error)` | Request-response pattern |
+| `Message` | `Headers / Body / Key` | Message headers, body, partition key |
+| `Event` | `Topic() / Message() / Ack() / Error()` | Event received by subscriber |
+| `Subscriber` | `Unsubscribe() error` | Unsubscribe |
+
+### Metrics
+
+| Interface | Methods | Description |
+|-----------|---------|-------------|
+| `Metrics` | `Counter(ctx, name, value, labels)` | Monotonically increasing counter (requests, errors) |
+| `Metrics` | `Histogram(ctx, name, value, labels)` | Distribution of observations (latency, payload size) |
+| `Metrics` | `Gauge(ctx, name, value, labels)` | Point-in-time value (queue depth, active connections) |
+| `Closer` | `Close() error` | Close and flush pending data |
+
+### Encoding
+
+| Interface/Func | Method | Description |
+|------|------|------|
+| `Codec` | `Marshal(v) ([]byte, error)` | Serialize |
+| `Codec` | `Unmarshal(data, v) error` | Deserialize |
+| `Codec` | `Name() string` | Codec name (json/proto/yaml) |
+| Package funcs | `RegisterCodec(c)` / `GetCodec(name)` | Global registry |
+
+---
+
+### AI / LLM
+
+> The three frameworks return incompatible types — no abstraction interface is defined.
+> Only a shared config type `ai.Config` is provided.
 >
-> 各插件的构造函数直接返回其框架的原生类型。
+> Each plugin constructor returns its framework's native type directly.
 
-| 输入 | 构造函数 | 返回 |
+| Input | Constructor | Returns |
 |-------|-------------|---------|
-| `openai.Config` | `openai.NewClient(cfg)` | `*openai.Client` |
-| `eino.Config` | `eino.NewChatModel(ctx, cfg)` | `model.ChatModel`（Eino 接口） |
-| `langchaingo.Config` | `langchaingo.NewModel(cfg)` | `llms.Model`（LangChainGo 接口） |
+| `ai.Config` | `model.NewClient(cfg)` | `*openai.Client` |
+| `ai.Config` | `eino.NewChatModel(ctx, cfg)` | `model.ChatModel` (Eino interface) |
+| `ai.Config` | `langchaingo.NewModel(cfg)` | `llms.Model` (LangChainGo interface) |
 
-## 插件矩阵
+## Plugin Matrix
 
-### 配置中心（Config）
+### Config
 
-| 插件 | 模块路径 | 引擎 |
-|------|---------|------|
-| Apollo | `github.com/tx7do/go-wind-plugins/config/apollo` | 携程 Apollo |
+| Plugin | Module Path | Engine |
+|--------|------------|--------|
+| Apollo | `github.com/tx7do/go-wind-plugins/config/apollo` | Ctrip Apollo |
 | Consul | `github.com/tx7do/go-wind-plugins/config/consul` | HashiCorp Consul KV |
 | Etcd | `github.com/tx7do/go-wind-plugins/config/etcd` | CoreOS etcd |
-| Env | `github.com/tx7do/go-wind-plugins/config/env` | 环境变量 |
-| File | `github.com/tx7do/go-wind-plugins/config/file` | 本地文件 |
-| FS | `github.com/tx7do/go-wind-plugins/config/fs` | fs.FS |
-| HTTP | `github.com/tx7do/go-wind-plugins/config/http` | HTTP 远程拉取 |
 | Kubernetes | `github.com/tx7do/go-wind-plugins/config/kubernetes` | K8s ConfigMap / Secret |
-| Nacos | `github.com/tx7do/go-wind-plugins/config/nacos` | 阿里云 Nacos |
-| OSS | `github.com/tx7do/go-wind-plugins/config/oss` | 对象存储 |
-| Polaris | `github.com/tx7do/go-wind-plugins/config/polaris` | 腾讯云 Polaris |
+| Nacos | `github.com/tx7do/go-wind-plugins/config/nacos` | Alibaba Nacos |
+| Polaris | `github.com/tx7do/go-wind-plugins/config/polaris` | Tencent Polaris |
+| Env | `github.com/tx7do/go-wind-plugins/config/env` | Environment variables |
+| File | `github.com/tx7do/go-wind-plugins/config/file` | Local file |
+| FS | `github.com/tx7do/go-wind-plugins/config/fs` | fs.FS |
+| HTTP | `github.com/tx7do/go-wind-plugins/config/http` | HTTP remote fetch |
+| OSS | `github.com/tx7do/go-wind-plugins/config/oss` | Object storage |
 | Redis | `github.com/tx7do/go-wind-plugins/config/redis` | Redis KV |
 | Vault | `github.com/tx7do/go-wind-plugins/config/vault` | HashiCorp Vault |
 | Zookeeper | `github.com/tx7do/go-wind-plugins/config/zookeeper` | Apache ZooKeeper |
 
-### 服务注册发现（Registry）
+### Registry
 
-| 插件 | 模块路径 | 引擎 |
-|------|---------|------|
+| Plugin | Module Path | Engine |
+|--------|------------|--------|
 | Consul | `github.com/tx7do/go-wind-plugins/registry/consul` | HashiCorp Consul |
 | Etcd | `github.com/tx7do/go-wind-plugins/registry/etcd` | CoreOS etcd |
 | Eureka | `github.com/tx7do/go-wind-plugins/registry/eureka` | Netflix Eureka |
 | Kubernetes | `github.com/tx7do/go-wind-plugins/registry/kubernetes` | K8s Endpoints |
-| Nacos | `github.com/tx7do/go-wind-plugins/registry/nacos` | 阿里云 Nacos |
-| Polaris | `github.com/tx7do/go-wind-plugins/registry/polaris` | 腾讯云 Polaris |
+| Nacos | `github.com/tx7do/go-wind-plugins/registry/nacos` | Alibaba Nacos |
+| Polaris | `github.com/tx7do/go-wind-plugins/registry/polaris` | Tencent Polaris |
 | ServiceComb | `github.com/tx7do/go-wind-plugins/registry/servicecomb` | Apache ServiceComb |
 | Zookeeper | `github.com/tx7do/go-wind-plugins/registry/zookeeper` | Apache ZooKeeper |
 
-### 客户端发现（Selector / Resolver）
+### Log
 
-| 模块 | 路径 | 说明 |
-|------|------|------|
-| Selector | `github.com/tx7do/go-wind-plugins/selector` | 负载均衡策略（RoundRobin/Random/First）+ 基于 Watch 的实时 Balancer |
-| Resolver | `github.com/tx7do/go-wind-plugins/resolver` | gRPC resolver.Builder：`grpc.NewClient("wind:///svc", grpc.WithResolvers(...))` 按注册中心寻址 |
-
-### 日志（Log）
-
-| 插件 | 模块路径 | 引擎 |
-|------|---------|------|
-| Aliyun SLS | `github.com/tx7do/go-wind-plugins/log/aliyun` | 阿里云日志服务 SLS |
+| Plugin | Module Path | Engine |
+|--------|------------|--------|
+| Aliyun SLS | `github.com/tx7do/go-wind-plugins/log/aliyun` | Alibaba Cloud SLS |
+| Tencent CLS | `github.com/tx7do/go-wind-plugins/log/tencent` | Tencent Cloud CLS |
+| Fluent | `github.com/tx7do/go-wind-plugins/log/fluent` | Fluentd |
+| Logrus | `github.com/tx7do/go-wind-plugins/log/logrus` | sirupsen/logrus |
+| Zap | `github.com/tx7do/go-wind-plugins/log/zap` | uber-go/zap |
+| Zerolog | `github.com/tx7do/go-wind-plugins/log/zerolog` | rs/zerolog |
 | Charm | `github.com/tx7do/go-wind-plugins/log/charm` | charmbracelet/log |
 | CloudWatch | `github.com/tx7do/go-wind-plugins/log/cloudwatch` | AWS CloudWatch Logs |
-| Fluent | `github.com/tx7do/go-wind-plugins/log/fluent` | Fluentd |
 | Glog | `github.com/tx7do/go-wind-plugins/log/glog` | golang/glog |
 | Hclog | `github.com/tx7do/go-wind-plugins/log/hclog` | hashicorp/go-hclog |
-| Logrus | `github.com/tx7do/go-wind-plugins/log/logrus` | sirupsen/logrus |
 | Loki | `github.com/tx7do/go-wind-plugins/log/loki` | Grafana Loki |
 | Phuslu | `github.com/tx7do/go-wind-plugins/log/phuslu` | phuslu/log |
 | Sentry | `github.com/tx7do/go-wind-plugins/log/sentry` | getsentry/sentry-go |
-| Tencent CLS | `github.com/tx7do/go-wind-plugins/log/tencent` | 腾讯云日志服务 CLS |
-| Zap | `github.com/tx7do/go-wind-plugins/log/zap` | uber-go/zap |
-| Zerolog | `github.com/tx7do/go-wind-plugins/log/zerolog` | rs/zerolog |
 
-### 传输层（Transport）
+### Transport
 
-| 插件 | 模块路径 | 引擎 |
-|------|---------|------|
-| HTTP (标准库) | `github.com/tx7do/go-wind-plugins/transport/http` | net/http |
-| HTTP (Chi) | `github.com/tx7do/go-wind-plugins/transport/http/driver/chi` | go-chi/chi |
-| HTTP (Gin) | `github.com/tx7do/go-wind-plugins/transport/http/driver/gin` | gin-gonic/gin |
-| HTTP (Fiber) | `github.com/tx7do/go-wind-plugins/transport/http/driver/fiber` | gofiber/fiber |
+| Plugin | Module Path | Engine |
+|--------|------------|--------|
+| HTTP (stdlib) | `github.com/tx7do/go-wind-plugins/transport/http` | net/http |
+| HTTP (Gin) | `github.com/tx7do/go-wind-plugins/transport/http/gin` | gin-gonic/gin |
+| HTTP (Fiber) | `github.com/tx7do/go-wind-plugins/transport/http/fiber` | gofiber/fiber |
+| gRPC | `github.com/tx7do/go-wind-plugins/transport/grpc` | google.golang.org/grpc |
+| HTTP (Chi) | `github.com/tx7do/go-wind-plugins/transport/http/chi` | go-chi/chi |
 | HTTP/3 | `github.com/tx7do/go-wind-plugins/transport/http3` | quic-go/http3 |
-| gRPC | `github.com/tx7do/go-wind-plugins/transport/grpc/server` | google.golang.org/grpc |
 | WebSocket | `github.com/tx7do/go-wind-plugins/transport/websocket` | gorilla/websocket |
 | Socket.IO | `github.com/tx7do/go-wind-plugins/transport/socketio` | googollee/go-socket.io |
-| SignalR | `github.com/tx7do/go-wind-plugins/transport/signalr` | SignalR 协议 |
+| SignalR | `github.com/tx7do/go-wind-plugins/transport/signalr` | SignalR protocol |
 | SSE | `github.com/tx7do/go-wind-plugins/transport/sse` | Server-Sent Events |
 | TCP | `github.com/tx7do/go-wind-plugins/transport/tcp` | net.Listener |
 | KCP | `github.com/tx7do/go-wind-plugins/transport/kcp` | xtaci/kcp-go |
@@ -209,35 +202,33 @@
 | WebTransport | `github.com/tx7do/go-wind-plugins/transport/webtransport` | webtransport-go |
 | GraphQL | `github.com/tx7do/go-wind-plugins/transport/graphql` | graphql-go |
 | Thrift | `github.com/tx7do/go-wind-plugins/transport/thrift` | Apache Thrift |
-| tRPC | `github.com/tx7do/go-wind-plugins/transport/trpc` | tRPC 协议 |
+| tRPC | `github.com/tx7do/go-wind-plugins/transport/trpc` | tRPC protocol |
 | Cron | `github.com/tx7do/go-wind-plugins/transport/cron` | robfig/cron |
-| HPTimer | `github.com/tx7do/go-wind-plugins/transport/hptimer` | 高精度定时器 |
+| HPTimer | `github.com/tx7do/go-wind-plugins/transport/hptimer` | High-precision timer |
 | Asynq | `github.com/tx7do/go-wind-plugins/transport/asynq` | hibiken/asynq |
-| Machinery | `github.com/tx7do/go-wind-plugins/transport/machinery` | machinery (类 Celery) |
+| Machinery | `github.com/tx7do/go-wind-plugins/transport/machinery` | machinery (Celery-like) |
 | MCP | `github.com/tx7do/go-wind-plugins/transport/mcp` | Model Context Protocol |
 
-HTTP 家族的驱动选型、三档接入方式与中间件双轨边界见 [`transport/http/STATUS.md`](transport/http/STATUS.md)，四个驱动的延迟与内存实测见 [`transport/http/benchmark/README.md`](transport/http/benchmark/README.md)。
+### Tracer
 
-### 分布式追踪（Tracer）
-
-| 插件 | 模块路径 | 引擎 |
-|------|---------|------|
+| Plugin | Module Path | Engine |
+|--------|------------|--------|
 | OTLP | `github.com/tx7do/go-wind-plugins/tracer/otlp` | OpenTelemetry Protocol (OTLP) |
 
-**说明**：OTLP 是 OpenTelemetry 的标准协议，支持对接所有主流后端：Jaeger、Zipkin、SkyWalking、Tempo (Grafana)、Datadog、阿里云 ARMS、腾讯云 APM 等。只需配置 endpoint 即可切换后端，无需更换插件。
+**Note**: OTLP is the standard protocol of OpenTelemetry, supporting all major backends: Jaeger, Zipkin, SkyWalking, Tempo (Grafana), Datadog, Alibaba Cloud ARMS, Tencent Cloud APM, etc. Just configure the endpoint to switch backends without changing plugins.
 
-### 指标监控（Metrics）
+### Metrics
 
-| 插件 | 模块路径 | 引擎 |
-|------|---------|------|
+| Plugin | Module Path | Engine |
+|--------|------------|--------|
 | Prometheus | `github.com/tx7do/go-wind-plugins/metrics/prometheus` | Prometheus client_golang |
 | OpenTelemetry | `github.com/tx7do/go-wind-plugins/metrics/otel` | OTLP (gRPC/HTTP) |
 | Datadog | `github.com/tx7do/go-wind-plugins/metrics/datadog` | DogStatsD |
 
-### 编解码（Encoding）
+### Encoding
 
-| 插件 | 模块路径 | 引擎 |
-|------|---------|------|
+| Plugin | Module Path | Engine |
+|--------|------------|--------|
 | JSON | `github.com/tx7do/go-wind-plugins/encoding/json` | encoding/json |
 | Protobuf | `github.com/tx7do/go-wind-plugins/encoding/proto` | google.golang.org/protobuf |
 | YAML | `github.com/tx7do/go-wind-plugins/encoding/yaml` | gopkg.in/yaml.v3 |
@@ -251,136 +242,83 @@ HTTP 家族的驱动选型、三档接入方式与中间件双轨边界见 [`tra
 | Gob | `github.com/tx7do/go-wind-plugins/encoding/gob` | encoding/gob |
 | Thrift | `github.com/tx7do/go-wind-plugins/encoding/thrift` | Apache Thrift |
 
-### 工作流引擎
+### Workflow
 
-> 四个引擎的工作流操作参数/返回值类型互不兼容，仅提取最小公共接口 `workflow.Client`（`Close() error`）。
+> The four engines have incompatible workflow operation parameters and return types. Only a minimal common interface `workflow.Client` (`Close() error`) is extracted.
 
-| 插件 | 模块路径 | 框架 |
-|------|---------|------|
+| Plugin | Module Path | Framework |
+|--------|------------|-----------|
 | Argo Workflows | `github.com/tx7do/go-wind-plugins/workflow/argo` | Argo Workflows REST API |
 | Conductor | `github.com/tx7do/go-wind-plugins/workflow/conductor` | conductor-sdk/conductor-go |
 | GoWorkflows | `github.com/tx7do/go-wind-plugins/workflow/goworkflows` | cschleiden/go-workflows |
 | Temporal | `github.com/tx7do/go-wind-plugins/workflow/temporal` | temporal.io/sdk |
 
-### 对象存储
+### Object Storage
 
-> 两个 OSS 实现的底层 SDK 和返回类型不兼容，各自定义本地 `Config`，不提取共享接口。
+> The two OSS implementations have incompatible SDKs and return types. Each defines its own local `Config`; no shared interface is extracted.
 
-| 插件 | 模块路径 | 框架 |
-|------|---------|------|
+| Plugin | Module Path | Framework |
+|--------|------------|-----------|
 | MinIO | `github.com/tx7do/go-wind-plugins/oss/minio` | minio/minio-go |
 | S3 | `github.com/tx7do/go-wind-plugins/oss/s3` | aws/aws-sdk-go-v2 |
 
-### AI（大模型集成）
+### AI / LLM
 
-> 每个 AI 子模块独立定义配置和客户端，支持不同的大语言模型服务。
+> Each AI submodule defines its own configuration and client, supporting different large language model services.
 
-| 插件 | 模块路径 | 框架 |
-|------|---------|------|
-| OpenAI | `github.com/tx7do/go-wind-plugins/ai/openai` | sashabaranov/go-openai |
-| LangChainGo | `github.com/tx7do/go-wind-plugins/ai/langchaingo` | tmc/langchaingo |
+| Plugin | Module Path | Framework |
+|--------|------------|-----------|
+| OpenAI Client | `github.com/tx7do/go-wind-plugins/ai/openai` | sashabaranov/go-openai |
 | Eino | `github.com/tx7do/go-wind-plugins/ai/eino` | cloudwego/eino |
+| LangChainGo | `github.com/tx7do/go-wind-plugins/ai/langchaingo` | tmc/langchaingo |
 
-### 缓存（Cache）
+### Cache
 
-| 插件 | 模块路径 | 引擎 |
-|------|---------|------|
-| Local | `github.com/tx7do/go-wind-plugins/cache/local` | 本地内存缓存 |
+| Plugin | Module Path | Engine |
+|--------|------------|--------|
+| Local | `github.com/tx7do/go-wind-plugins/cache/local` | Local in-memory cache |
 | Redis | `github.com/tx7do/go-wind-plugins/cache/redis` | gomodule/redigo |
 
-### 熔断器（Circuit Breaker）
+### Circuit Breaker
 
-| 插件 | 模块路径 | 引擎 |
-|------|---------|------|
+| Plugin | Module Path | Engine |
+|--------|------------|--------|
 | Hystrix | `github.com/tx7do/go-wind-plugins/circuitbreaker/hystrix` | afex/hystrix-go |
 | Sentinel | `github.com/tx7do/go-wind-plugins/circuitbreaker/sentinel` | alibaba/sentinel-golang |
-| SRE | `github.com/tx7do/go-wind-plugins/circuitbreaker/sres` | SRE 自适应熔断 |
-| Vegas | `github.com/tx7do/go-wind-plugins/circuitbreaker/vegas` | Vegas 自适应限流 |
+| SRE | `github.com/tx7do/go-wind-plugins/circuitbreaker/sres` | SRE adaptive circuit breaking |
+| Vegas | `github.com/tx7do/go-wind-plugins/circuitbreaker/vegas` | Vegas adaptive rate limiting |
 
-### 数据访问层（CRUD）
+### Rate Limiter
 
-> CRUD 家族的 `Repository` / `Client` 泛型接口由家族内部定义（非 go-wind 框架接口），各引擎子模块共享 api / pagination / cache / audit / viewer 设施模块。
-
-| 插件 | 模块路径 | 引擎 |
-|------|---------|------|
-| GORM | `github.com/tx7do/go-wind-plugins/crud/gorm` | GORM 关系型 ORM |
-| Ent | `github.com/tx7do/go-wind-plugins/crud/entgo` | Ent 关系型 ORM（代码生成） |
-| MongoDB | `github.com/tx7do/go-wind-plugins/crud/mongodb` | MongoDB 文档数据库 |
-| ClickHouse | `github.com/tx7do/go-wind-plugins/crud/clickhouse` | ClickHouse 列式 OLAP |
-| Apache Doris | `github.com/tx7do/go-wind-plugins/crud/doris` | Apache Doris 分析型数据库（MySQL 协议） |
-| Elasticsearch | `github.com/tx7do/go-wind-plugins/crud/elasticsearch` | Elasticsearch 全文检索 |
-| OpenSearch | `github.com/tx7do/go-wind-plugins/crud/opensearch` | OpenSearch 全文检索 |
-| InfluxDB | `github.com/tx7do/go-wind-plugins/crud/influxdb` | InfluxDB 时序数据库 |
-| Cassandra | `github.com/tx7do/go-wind-plugins/crud/cassandra` | Cassandra 宽列存储（开发中，尚未可用） |
-
-家族共享设施：
-
-| 模块 | 路径 | 说明 |
-|------|------|------|
-| API 契约 | `github.com/tx7do/go-wind-plugins/crud/api` | Protobuf 分页/过滤/排序协议定义与 buf 生成代码 |
-| Pagination | `github.com/tx7do/go-wind-plugins/crud/pagination` | 分页器（Offset/Page/Token）与过滤、排序格式转换 |
-| Cache | `github.com/tx7do/go-wind-plugins/crud/cache` | Cache-Aside 缓存与 SingleFlight 防击穿 |
-| Audit | `github.com/tx7do/go-wind-plugins/crud/audit` | 审计日志接口与 Context 注入 |
-| Viewer | `github.com/tx7do/go-wind-plugins/crud/viewer` | 身份上下文与五级数据范围（行级权限） |
-
-### 限流器（Rate Limiter）
-
-| 插件 | 模块路径 | 引擎 |
-|------|---------|------|
-| Token Bucket | `github.com/tx7do/go-wind-plugins/ratelimit/tokenbucket` | 令牌桶算法 |
-| BBR | `github.com/tx7do/go-wind-plugins/ratelimit/bbr` | BBR 自适应限流 |
+| Plugin | Module Path | Engine |
+|--------|------------|--------|
+| Token Bucket | `github.com/tx7do/go-wind-plugins/ratelimit/tokenbucket` | Token bucket algorithm |
+| BBR | `github.com/tx7do/go-wind-plugins/ratelimit/bbr` | BBR adaptive rate limiting |
 | Sentinel | `github.com/tx7do/go-wind-plugins/ratelimit/sentinel` | alibaba/sentinel-golang |
 
-### 安全（Security）
+### Security
 
-认证引擎（`security/authn/` 下）：
-
-| 插件 | 模块路径 | 引擎 |
-|------|---------|------|
-| API Key | `github.com/tx7do/go-wind-plugins/security/authn/apikey` | API Key 比对 |
-| HTTP Basic | `github.com/tx7do/go-wind-plugins/security/authn/basicauth` | HTTP Basic 认证 |
-| HMAC | `github.com/tx7do/go-wind-plugins/security/authn/hmac` | HMAC 签名校验（时间戳+密钥防重放） |
-| JWT | `github.com/tx7do/go-wind-plugins/security/authn/jwt` | golang-jwt/jwt |
-| mTLS | `github.com/tx7do/go-wind-plugins/security/authn/mtls` | 双向 TLS 客户端证书 |
-| OAuth2 | `github.com/tx7do/go-wind-plugins/security/authn/oauth2` | OAuth2 客户端凭据 |
-| OIDC | `github.com/tx7do/go-wind-plugins/security/authn/oidc` | OpenID Connect（外部 IdP 委托认证） |
-| 预共享密钥 | `github.com/tx7do/go-wind-plugins/security/authn/presharedkey` | 静态预共享密钥比对 |
-| 会话 | `github.com/tx7do/go-wind-plugins/security/authn/session` | 服务端会话（cookie/session store） |
-
-授权引擎（`security/authz/` 下）：
-
-| 插件 | 模块路径 | 引擎 |
-|------|---------|------|
-| ACL | `github.com/tx7do/go-wind-plugins/security/authz/acl` | 静态 ACL |
-| AWS IAM | `github.com/tx7do/go-wind-plugins/security/authz/awsiam` | AWS IAM 策略委托判定 |
-| Casbin | `github.com/tx7do/go-wind-plugins/security/authz/casbin` | casbin/casbin |
-| Cedar | `github.com/tx7do/go-wind-plugins/security/authz/cedar` | Cedar 策略引擎 |
-| Cerbos | `github.com/tx7do/go-wind-plugins/security/authz/cerbos` | Cerbos 策略引擎 |
-| OPA | `github.com/tx7do/go-wind-plugins/security/authz/opa` | Open Policy Agent（Rego） |
-| RBAC | `github.com/tx7do/go-wind-plugins/security/authz/rbac` | 基于角色的访问控制 |
-| Zanzibar | `github.com/tx7do/go-wind-plugins/security/authz/zanzibar` | ReBAC 关系元组（keto / openfga 对接） |
-
-加密模块：
-
-| 插件 | 模块路径 | 引擎 |
-|------|---------|------|
+| Plugin | Module Path | Engine |
+|--------|------------|--------|
+| JWT | `github.com/tx7do/go-wind-plugins/security/authn` | golang-jwt/jwt |
+| Casbin | `github.com/tx7do/go-wind-plugins/security/authz` | casbin/casbin |
 | Crypto | `github.com/tx7do/go-wind-plugins/security/crypto` | go-utils/crypto |
 
-### 其他工具模块
+### Miscellaneous Tool Modules
 
-| 模块 | 路径 | 说明 |
+| Module | Path | Description |
 |------|------|------|
-| Errors | `github.com/tx7do/go-wind-plugins/errors` | 统一错误码与错误类型 |
-| Health | `github.com/tx7do/go-wind-plugins/health` | HTTP 健康检查 |
-| Pprof | `github.com/tx7do/go-wind-plugins/pprof` | 性能分析端点 |
-| Retry | `github.com/tx7do/go-wind-plugins/retry` | 重试策略（指数退避） |
+| Errors | `github.com/tx7do/go-wind-plugins/errors` | Unified error codes and error types |
+| Health | `github.com/tx7do/go-wind-plugins/health` | HTTP health check |
+| Pprof | `github.com/tx7do/go-wind-plugins/pprof` | Profiling endpoint |
+| Retry | `github.com/tx7do/go-wind-plugins/retry` | Retry policy (exponential backoff) |
 
-### 消息代理（Broker）
+### Broker
 
-> 各 Broker 引擎 SDK 差异较大，每个子模块独立定义配置选项，但均实现核心 `broker.Broker` 接口。
+> Each Broker engine has its own SDK and configuration options, but all implement the core `broker.Broker` interface.
 
-| 插件 | 模块路径 | 引擎 |
-|------|---------|------|
+| Plugin | Module Path | Engine |
+|--------|------------|--------|
 | Kafka | `github.com/tx7do/go-wind-plugins/broker/kafka` | segmentio/kafka-go |
 | RabbitMQ | `github.com/tx7do/go-wind-plugins/broker/rabbitmq` | rabbitmq/amqp091-go |
 | NATS | `github.com/tx7do/go-wind-plugins/broker/nats` | nats-io/nats.go |
@@ -396,14 +334,14 @@ HTTP 家族的驱动选型、三档接入方式与中间件双轨边界见 [`tra
 
 ---
 
-## 架构设计
+## Architecture
 
 ```mermaid
 graph TB
-    App["应用层<br/>业务代码只依赖接口"]
-    Core["go-wind 核心框架<br/>定义标准接口 + wind.Instance"]
+    App["Application Layer<br/>Business code depends only on interfaces"]
+    Core["go-wind Core Framework<br/>Defines standard interfaces + wind.Instance"]
 
-    subgraph Config["配置中心"]
+    subgraph Config["Config"]
         CApollo[Apollo]
         CConsul[Consul]
         CEtcd[etcd]
@@ -420,7 +358,7 @@ graph TB
         CZK[ZooKeeper]
     end
 
-    subgraph Registry["服务注册发现"]
+    subgraph Registry["Registry"]
         RConsul[Consul]
         REtcd[etcd]
         REureka[Eureka]
@@ -431,7 +369,7 @@ graph TB
         RZK[ZooKeeper]
     end
 
-    subgraph Log["日志系统"]
+    subgraph Log["Log"]
         LAliyun[Aliyun SLS]
         LCharm[Charm]
         LCloudWatch[CloudWatch]
@@ -447,7 +385,7 @@ graph TB
         LZerolog[Zerolog]
     end
 
-    subgraph Transport["传输层"]
+    subgraph Transport["Transport"]
         THTTP[HTTP]
         TChi[Chi]
         TGin[Gin]
@@ -472,29 +410,29 @@ graph TB
         TMCP[MCP]
     end
 
-    subgraph Tracer["分布式追踪"]
+    subgraph Tracer["Tracing"]
         TOTLP[OTLP]
     end
 
-    subgraph Metrics["指标监控"]
+    subgraph Metrics["Metrics"]
         MProm[Prometheus]
         MOtel[OTLP]
         MDatadog[Datadog]
     end
 
-    subgraph Workflow["工作流引擎"]
+    subgraph Workflow["Workflow"]
         WArgo[Argo]
         WConductor[Conductor]
         WGoWorkflows[GoWorkflows]
         WTemporal[Temporal]
     end
 
-    subgraph OSS["对象存储"]
+    subgraph OSS["Object Storage"]
         OMinio[MinIO]
         OS3[S3]
     end
 
-    subgraph Broker["消息代理"]
+    subgraph Broker["Broker"]
         BKafka[Kafka]
         BRabbitMQ[RabbitMQ]
         BNATS[NATS]
@@ -510,7 +448,7 @@ graph TB
         BSTOMP[STOMP]
     end
 
-    subgraph Encoding["编解码"]
+    subgraph Encoding["Encoding"]
         EJSON[JSON]
         EProto[Protobuf]
         EYAML[YAML]
@@ -522,24 +460,24 @@ graph TB
         EFlat[FlatBuffers]
     end
 
-    subgraph AI["AI 大模型"]
+    subgraph AI["AI / LLM"]
         AOpenAI[OpenAI]
         ALangChain[LangChainGo]
         AEino[Eino]
     end
 
-    subgraph Cache["缓存"]
+    subgraph Cache["Cache"]
         CacheLocal[Local]
         CacheRedis[Redis]
     end
 
-    subgraph Security["安全"]
+    subgraph Security["Security"]
         SAuthN[JWT]
         SAuthZ[Casbin]
         SCrypto[Crypto]
     end
 
-    subgraph Resilience["弹性能力"]
+    subgraph Resilience["Resilience"]
         RCBHystrix[Hystrix]
         RCBSentinel[Sentinel]
         RCBRatelimit[Token Bucket]
@@ -565,101 +503,86 @@ graph TB
 
 ---
 
-## 项目结构
+## Project Structure
 
 ```
 go-wind-plugins/
-├── ai/                             # AI 大模型集成
-│   ├── openai/                     # OpenAI SDK
-│   │   ├── client.go               # 返回 *openai.Client
-│   │   ├── config.go               # 本地 Config 类型
-│   │   └── options.go              # HTTP 客户端选项
-│   ├── langchaingo/                # LangChainGo
-│   │   ├── client.go               # 返回 llms.Model
-│   │   ├── config.go               # 本地 Config 类型
-│   │   ├── agent.go                # Agent / Executor 辅助函数
-│   │   ├── chain.go                # Chain 辅助函数
-│   │   ├── memory.go               # Memory 辅助函数
-│   │   ├── embedding.go            # Embedding 辅助函数
-│   │   ├── vectorstore.go          # VectorStore 辅助函数
-│   │   └── options.go              # OpenAI/Ollama/HTTP 选项
-│   └── eino/                       # CloudWeGo Eino
-│       ├── client.go               # 返回 model.ChatModel
-│       ├── config.go               # 本地 Config 类型
-│       ├── compose.go              # Chain/Graph/Workflow 辅助函数
-│       ├── chain.go                # Chain 节点追加方法
-│       ├── prompt.go               # ChatTemplate 辅助函数
-│       ├── tool.go                 # Tool 节点辅助函数
-│       └── options.go              # ChatModel 配置修改器
-├── broker/                         # 消息代理接口与插件
-│   ├── broker.go                   # Broker 接口定义
-│   ├── kafka/                      # Apache Kafka
-│   ├── rabbitmq/                   # RabbitMQ
-│   ├── nats/                       # NATS JetStream
-│   ├── mqtt/                       # MQTT
-│   ├── pulsar/                     # Apache Pulsar
-│   ├── redis/                      # Redis Pub/Sub
-│   ├── rocketmq/                   # Apache RocketMQ
-│   ├── nsq/                        # NSQ
-│   ├── sqs/                        # AWS SQS
+├── ai/                             # AI / LLM plugins (independent self-contained modules)
+│   ├── openai/                     # OpenAI-compatible client (sashabaranov/go-openai)
+│   │   ├── client.go               # Returns *openai.Client
+│   │   ├── config.go               # Local Config types
+│   │   └── options.go              # HTTP client options
+│   ├── langchaingo/                # LangChainGo (tmc/langchaingo)
+│   │   ├── client.go               # Returns llms.Model
+│   │   ├── config.go               # Local Config types
+│   │   ├── agent.go                # Agent / Executor helpers
+│   │   ├── chain.go                # Chain helpers
+│   │   ├── memory.go               # Memory helpers
+│   │   ├── embedding.go            # Embedding helpers
+│   │   ├── vectorstore.go          # VectorStore helpers
+│   │   └── options.go              # OpenAI/Ollama/HTTP options
+│   └── eino/                       # ByteDance Eino framework (cloudwego/eino)
+│       ├── client.go               # Returns model.ChatModel
+│       ├── config.go               # Local Config types
+│       ├── compose.go              # Chain/Graph/Workflow helpers
+│       ├── chain.go                # Chain node append methods
+│       ├── prompt.go               # ChatTemplate helpers
+│       ├── tool.go                 # Tool node helpers
+│       └── options.go              # ChatModel config modifier
+├── broker/                         # Message broker interfaces and plugins
+│   ├── broker.go                   # Broker interface (Publish/Subscribe/Request)
+│   ├── kafka/                      # Apache Kafka (segmentio/kafka-go)
+│   ├── rabbitmq/                   # RabbitMQ (rabbitmq/amqp091-go)
+│   ├── nats/                       # NATS JetStream (nats-io/nats.go)
+│   ├── mqtt/                       # MQTT (eclipse/paho.mqtt.golang)
+│   ├── pulsar/                     # Apache Pulsar (apache/pulsar-client-go)
+│   ├── redis/                      # Redis Pub/Sub (gomodule/redigo)
+│   ├── rocketmq/                   # Apache RocketMQ (dual SDK support)
+│   ├── nsq/                        # NSQ (nsqio/go-nsq)
+│   ├── sqs/                        # AWS SQS (aws/aws-sdk-go-v2)
 │   ├── gcpubsub/                   # Google Cloud Pub/Sub
 │   ├── azuresb/                    # Azure Service Bus
-│   ├── stomp/                      # STOMP 协议
-│   ├── message.go                  # 消息结构体（Headers/Body/Key）
-│   ├── event.go                    # Event 接口（Topic/Message/Ack）
+│   ├── stomp/                      # STOMP protocol
+│   ├── message.go                  # Message struct (Headers/Body/Key)
+│   ├── event.go                    # Event interface (Topic/Message/Ack)
 │   ├── options.go                  # Broker configuration options
-│   ├── subscriber.go               # 订阅者管理（SubscriberSyncMap）
-│   ├── encoding.go                 # 消息编码集成
-│   ├── publish.go                  # 发布中间件链
-│   └── typed_handler.go            # 泛型 TypedHandler 支持
-├── cache/                          # 缓存接口与插件
-│   ├── cache.go                    # Cache 接口定义
-│   ├── local/                      # 本地内存缓存
-│   └── redis/                      # Redis 缓存
-├── circuitbreaker/                 # 熔断器接口与插件
-│   ├── circuitbreaker.go           # CircuitBreaker 接口定义
+│   ├── subscriber.go               # Subscriber management (SubscriberSyncMap)
+│   ├── encoding.go                 # Message encoding integration
+│   ├── publish.go                  # Publish middleware chain
+│   └── typed_handler.go            # Generic TypedHandler support
+├── cache/                          # Cache interfaces and plugins
+│   ├── cache.go                    # Cache interface definition
+│   ├── local/                      # Local in-memory cache
+│   └── redis/                      # Redis cache
+├── circuitbreaker/                 # Circuit breaker interfaces and plugins
+│   ├── circuitbreaker.go           # CircuitBreaker interface definition
 │   ├── hystrix/                    # Hystrix
 │   ├── sentinel/                   # Sentinel
-│   ├── sres/                       # SRE 自适应熔断
-│   └── vegas/                      # Vegas 自适应限流
-├── crud/                           # 数据访问层（CRUD）
-│   ├── api/                        # API 契约（protobuf 生成代码）
-│   ├── audit/                      # 审计日志
-│   ├── cache/                      # Cache-Aside 缓存
-│   ├── cassandra/                  # Cassandra 宽列存储（开发中）
-│   ├── clickhouse/                 # ClickHouse 列式 OLAP
-│   ├── doris/                      # Apache Doris 分析型数据库
-│   ├── elasticsearch/              # Elasticsearch 全文检索
-│   ├── entgo/                      # Ent 关系型 ORM（代码生成）
-│   ├── gorm/                       # GORM 关系型 ORM
-│   ├── influxdb/                   # InfluxDB 时序数据库
-│   ├── mongodb/                    # MongoDB 文档数据库
-│   ├── opensearch/                 # OpenSearch 全文检索
-│   ├── pagination/                 # 分页与过滤/排序格式转换
-│   └── viewer/                     # 身份上下文与数据范围
-├── config/                         # 配置中心接口与插件
-│   ├── config.go                   # 标准接口定义
-│   ├── apollo/                     # 携程 Apollo
+│   ├── sres/                       # SRE adaptive circuit breaking
+│   └── vegas/                      # Vegas adaptive rate limiting
+├── config/                         # Config center interfaces and plugins
+│   ├── config.go                   # Standard interfaces (Reader/Watcher/ValueWatcher...)
+│   ├── apollo/                     # Ctrip Apollo
 │   ├── consul/                     # HashiCorp Consul KV
 │   ├── etcd/                       # CoreOS etcd
-│   ├── env/                        # 环境变量
-│   ├── file/                       # 本地文件
+│   ├── env/                        # Environment variables
+│   ├── file/                       # Local file
 │   ├── fs/                         # fs.FS
-│   ├── http/                       # HTTP 远程拉取
+│   ├── http/                       # HTTP remote fetch
 │   ├── kubernetes/                 # Kubernetes ConfigMap/Secret
-│   ├── nacos/                      # 阿里云 Nacos
-│   ├── oss/                        # 对象存储
-│   ├── polaris/                    # 腾讯云 Polaris
+│   ├── nacos/                      # Alibaba Nacos
+│   ├── oss/                        # Object storage
+│   ├── polaris/                    # Tencent Polaris
 │   ├── redis/                      # Redis KV
 │   ├── vault/                      # HashiCorp Vault
 │   └── zookeeper/                  # Apache ZooKeeper
-├── encoding/                       # 编解码接口与插件
-│   ├── encoding.go                 # Codec 接口定义 + 注册表
-│   ├── json/                       # JSON
+├── encoding/                       # Encoding interfaces and plugins
+│   ├── encoding.go                 # Codec interface definition + registry
+│   ├── json/                       # JSON codec (encoding/json)
 │   │   └── json.go
-│   ├── proto/                      # Protobuf
+│   ├── proto/                      # Protobuf codec (google.golang.org/protobuf)
 │   │   └── proto.go
-│   ├── yaml/                       # YAML
+│   ├── yaml/                       # YAML codec (gopkg.in/yaml.v3)
 │   │   └── yaml.go
 │   ├── toml/                       # TOML
 │   ├── xml/                        # XML
@@ -670,91 +593,73 @@ go-wind-plugins/
 │   ├── flatbuffers/                # FlatBuffers
 │   ├── gob/                        # Gob
 │   └── thrift/                     # Apache Thrift
-├── errors/                         # 统一错误码与错误类型
-├── health/                         # HTTP 健康检查
-├── log/                            # 日志接口与适配器
-│   ├── slog_logger.go              # slog 适配器（默认）
-│   ├── aliyun/                     # 阿里云 SLS
+├── errors/                         # Unified error codes and error types
+├── health/                         # HTTP health check
+├── log/                            # Logging interfaces and adapters
+│   ├── slog_logger.go              # stdlib slog adapter (default)
+│   ├── aliyun/                     # Alibaba Cloud SLS
 │   ├── charm/                      # Charm
 │   ├── cloudwatch/                 # AWS CloudWatch
 │   ├── fluent/                     # Fluentd
 │   ├── glog/                       # glog
 │   ├── hclog/                      # hclog
-│   ├── logrus/                     # logrus
+│   ├── logrus/                     # sirupsen/logrus
 │   ├── loki/                       # Grafana Loki
 │   ├── phuslu/                     # phuslu/log
 │   ├── sentry/                     # Sentry
-│   ├── tencent/                    # 腾讯云 CLS
-│   ├── zap/                        # zap
-│   ├── zerolog/                    # zerolog
-│   ├── level_filter.go             # 日志级别过滤器
-│   └── multi_logger.go             # 多路日志器
-├── metrics/                        # 指标监控接口与插件
-│   ├── prometheus/                 # Prometheus
-│   │   └── prometheus.go           # Prometheus provider 实现
-│   ├── otel/                       # OpenTelemetry
-│   │   └── otel.go                 # OTLP 指标导出器配置
-│   ├── datadog/                    # Datadog
-│   │   └── datadog.go              # DogStatsD provider 实现
-│   ├── metrics.go                  # Metrics 接口（Counter/Histogram/Gauge）
-│   └── doc.go                      # 包文档
-├── oss/                            # 对象存储
-│   ├── minio/                      # MinIO
-│   │   ├── client.go               # 返回 *minio.Client
-│   │   └── config.go               # 本地 Config 类型
-│   └── s3/                         # AWS S3
-│       ├── client.go               # 返回 *s3.Client
-│       ├── storage.go              # 存储包装器（默认桶）
-│       ├── config.go               # 本地 Config 类型
-│       └── errors.go               # Sentinel 错误
-├── pprof/                          # 性能分析端点
-├── ratelimit/                      # 限流器接口与插件
-│   ├── tokenbucket/                # 令牌桶
+│   ├── tencent/                    # Tencent Cloud CLS
+│   ├── zap/                        # uber-go/zap
+│   ├── zerolog/                    # rs/zerolog
+│   ├── level_filter.go             # Level filter
+│   └── multi_logger.go             # Multi-logger
+├── metrics/                        # Metrics interfaces and plugins
+│   ├── prometheus/                 # Prometheus client_golang implementation
+│   │   └── prometheus.go           # Prometheus provider
+│   ├── otel/                       # OpenTelemetry OTLP implementation
+│   │   └── otel.go                 # OTLP metric exporter configuration
+│   ├── datadog/                    # Datadog DogStatsD implementation
+│   │   └── datadog.go              # DogStatsD provider
+│   ├── metrics.go                  # Metrics interface (Counter/Histogram/Gauge)
+│   └── doc.go                      # Package documentation
+├── oss/                            # Object storage plugins (self-contained config)
+│   ├── minio/                      # MinIO (minio/minio-go)
+│   │   ├── client.go               # Returns *minio.Client
+│   │   └── config.go               # Local Config types
+│   └── s3/                         # AWS S3 compatible (aws-sdk-go-v2)
+│       ├── client.go               # Returns *s3.Client
+│       ├── storage.go              # Storage wrapper (default bucket)
+│       ├── config.go               # Local Config types
+│       └── errors.go               # Sentinel errors
+├── pprof/                          # Profiling endpoint
+├── ratelimit/                      # Rate limiter interfaces and plugins
+│   ├── tokenbucket/                # Token bucket
 │   ├── bbr/                        # BBR
 │   └── sentinel/                   # Sentinel
-├── registry/                       # 服务注册发现接口与插件
-│   ├── consul/                     # Consul
-│   ├── etcd/                       # etcd
-│   ├── eureka/                     # Eureka
-│   ├── kubernetes/                 # Kubernetes
-│   ├── nacos/                      # Nacos
-│   ├── polaris/                    # Polaris
-│   ├── servicecomb/                # ServiceComb
-│   ├── zookeeper/                  # ZooKeeper
-│   ├── registrar.go                # Registrar 接口
-│   └── discovery.go                # Discovery / Watcher 接口
-├── selector/                       # 客户端负载均衡策略 + Watch Balancer
-├── resolver/                       # gRPC resolver.Builder 适配器
-├── retry/                          # 重试策略
-├── security/                       # 安全模块
-│   ├── authn/                      # 认证（JWT/OAuth2/OIDC）
-│   ├── authz/                      # 授权（Casbin）
-│   └── crypto/                     # 加解密
-├── tracer/                         # 分布式追踪
-│   └── otlp/                       # OpenTelemetry OTLP
-│       └── otlp.go                 # 返回原生 *sdktrace.TracerProvider
-├── transaction/                    # 分布式事务接口与插件
-│   ├── transaction.go              # Client 接口定义
-│   ├── dtm/                        # DTM
-│   ├── outbox/                     # 事务性发件箱
-│   ├── saga/                       # 进程内 Saga 补偿
-│   ├── tcc/                        # 进程内 TCC
-│   └── xa/                         # XA 两阶段提交
-├── transport/                      # 传输层接口与驱动
-│   ├── http/                       # HTTP Server + Driver 接口
-│   │   ├── server.go               # 服务端实现（路由/中间件/TLS）
-│   │   ├── options.go              # 配置选项
-│   │   ├── benchmark/              # 驱动基准测试
-│   │   ├── binding/                # 请求参数绑定
-│   │   ├── driver/                 # 驱动实现（std/chi/gin/fiber）
-│   │   ├── middleware/             # 标准中间件
-│   │   ├── redoc/                  # ReDoc 文档挂载
-│   │   └── swagger/                # Swagger 文档挂载
+├── registry/                       # Service discovery interfaces and plugins
+│   ├── consul/                     # HashiCorp Consul
+│   ├── etcd/                       # CoreOS etcd
+│   ├── eureka/                     # Netflix Eureka
+│   ├── kubernetes/                 # Kubernetes Endpoints
+│   ├── nacos/                      # Alibaba Nacos
+│   ├── polaris/                    # Tencent Polaris
+│   ├── servicecomb/                # Apache ServiceComb
+│   ├── zookeeper/                  # Apache ZooKeeper
+│   ├── registrar.go                # Registrar interface
+│   └── discovery.go                # Discovery / Watcher interfaces
+├── retry/                          # Retry policies
+├── security/                       # Security module
+│   ├── authn/                      # Authentication (JWT/OAuth2/OIDC)
+│   ├── authz/                      # Authorization (Casbin)
+│   └── crypto/                     # Encryption / decryption
+├── tracer/                         # Distributed tracing plugins
+│   └── otlp/                       # OpenTelemetry Protocol (OTLP) implementation
+│       └── otlp.go                 # Returns native *sdktrace.TracerProvider
+├── transport/                      # Transport layer interfaces and drivers
+│   ├── http/                       # HTTP Server + Driver interface + default driver
+│   │   ├── server.go               # Server impl (routing/middleware/TLS)
+│   │   └── options.go              # Configuration options
 │   ├── http3/                      # HTTP/3 (QUIC)
-│   ├── grpc/                       # gRPC
-│   │   ├── client/                 # gRPC 客户端封装
-│   │   ├── middleware/             # gRPC 拦截器
-│   │   └── server/                 # gRPC 服务器封装
+│   ├── grpc/                       # gRPC Server
 │   ├── websocket/                  # WebSocket
 │   ├── socketio/                   # Socket.IO
 │   ├── signalr/                    # SignalR
@@ -766,52 +671,52 @@ go-wind-plugins/
 │   ├── graphql/                    # GraphQL
 │   ├── thrift/                     # Apache Thrift
 │   ├── trpc/                       # tRPC
-│   ├── cron/                       # Cron 定时任务
-│   ├── hptimer/                    # 高精度定时器
-│   ├── asynq/                      # Asynq 异步任务队列
-│   ├── machinery/                  # Machinery (类 Celery)
+│   ├── cron/                       # Cron scheduled jobs
+│   ├── hptimer/                    # High-precision timer
+│   ├── asynq/                      # Asynq async task queue
+│   ├── machinery/                  # Machinery (Celery-like)
 │   └── mcp/                        # Model Context Protocol
-├── workflow/                       # 工作流引擎
-│   ├── argo/                       # Argo Workflows
+├── workflow/                       # Workflow engine plugins (defines Client/Worker interfaces)
+│   ├── argo/                       # Argo Workflows (REST API)
 │   │   ├── client.go               # Submit/Get/Suspend/Resume/Terminate
-│   │   ├── options.go              # 配置选项 + Argo 类型定义
-│   │   └── logger.go               # slog 日志包装器
-│   ├── conductor/                  # Conductor
+│   │   ├── options.go              # Config options + Argo type definitions
+│   │   └── logger.go               # slog logging wrapper
+│   ├── conductor/                  # Netflix Conductor (conductor-go SDK)
 │   │   ├── client.go               # Start/Get/Pause/Resume/Terminate
-│   │   ├── worker.go               # 任务 Worker
-│   │   ├── options.go              # 配置选项
+│   │   ├── worker.go               # Task Worker
+│   │   ├── options.go              # Config options
 │   │   └── logger.go
-│   ├── goworkflows/                # GoWorkflows
+│   ├── goworkflows/                # cschleiden/go-workflows
 │   │   ├── client.go               # Create/Cancel/Signal/Wait
 │   │   ├── worker.go               # Workflow + Activity Worker
-│   │   ├── options.go              # Worker 选项
+│   │   ├── options.go              # Worker options
 │   │   └── logger.go
-│   ├── temporal/                   # Temporal
-│   │   ├── client.go               # Execute/Signal/Query/Cancel（原生 OTel 追踪）
-│   │   ├── worker.go               # Worker + 内置消息处理 Activity
-│   │   ├── workflow.go             # 内置 BrokerMessageWorkflow
-│   │   ├── options.go              # 配置选项
+│   ├── temporal/                   # Temporal (temporal.io/sdk)
+│   │   ├── client.go               # Execute/Signal/Query/Cancel (native OTel tracing)
+│   │   ├── worker.go               # Worker + built-in message processing Activity
+│   │   ├── workflow.go             # Built-in BrokerMessageWorkflow
+│   │   ├── options.go              # Config options
 │   │   └── logger.go
-│   └── workflow.go                 # 通用接口（Client/Worker）
-├── go.work                         # Go Workspace 多模块管理
+│   └── workflow.go                 # Common interfaces (Client/Worker)
+├── go.work                         # Go Workspace multi-module management
 ├── LICENSE
 └── README.md
 ```
 
 ---
 
-## 快速开始
+## Quick Start
 
-### 安装
+### Installation
 
 ```bash
-# 按需引入，例如使用 etcd 作为配置中心 + nacos 作为注册中心
+# Import only what you need, e.g. etcd config + nacos registry
 go get github.com/tx7do/go-wind-plugins/config/etcd
 go get github.com/tx7do/go-wind-plugins/registry/nacos
 go get github.com/tx7do/go-wind-plugins/log/zap
 ```
 
-### 配置中心示例（etcd）
+### Config Example (etcd)
 
 ```go
 package main
@@ -838,14 +743,14 @@ func main() {
         panic(err)
     }
 
-    // 加载配置
+    // Load config
     data, err := cfg.Load(context.Background(), "/myapp/config")
     if err != nil {
         panic(err)
     }
     fmt.Println("config:", string(data))
 
-    // 监听配置变更
+    // Watch config changes
     ch, _ := cfg.WatchValue(context.Background(), "/myapp/config")
     for val := range ch {
         fmt.Println("config updated:", string(val))
@@ -853,7 +758,7 @@ func main() {
 }
 ```
 
-### 服务注册发现示例（nacos）
+### Registry Example (nacos)
 
 ```go
 package main
@@ -882,7 +787,7 @@ func main() {
 
     r := nacos.New(client)
 
-    // 注册服务
+    // Register service
     instance := &wind.Instance{
         Name:      "my-service",
         Version:   "v1.0.0",
@@ -890,7 +795,7 @@ func main() {
     }
     _ = r.Register(context.Background(), instance)
 
-    // 服务发现
+    // Discover services
     services, _ := r.GetService(context.Background(), "my-service.grpc")
     for _, svc := range services {
         fmt.Printf("found: %+v\n", svc)
@@ -898,7 +803,7 @@ func main() {
 }
 ```
 
-### HTTP 服务器示例（Gin 驱动）
+### HTTP Server Example (Gin driver)
 
 ```go
 package main
@@ -908,7 +813,7 @@ import (
     "net/http"
 
     httpPlugin "github.com/tx7do/go-wind-plugins/transport/http"
-    "github.com/tx7do/go-wind-plugins/transport/http/driver/gin"
+    "github.com/tx7do/go-wind-plugins/transport/http/gin"
 )
 
 func main() {
@@ -930,9 +835,9 @@ func main() {
 }
 ```
 
-### Swagger UI 文档
+### Swagger UI Documentation
 
-为 HTTP 服务器挂载嵌入式 Swagger UI，支持远程 URL、本地文件和内存数据三种文档源。
+Mount an embedded Swagger UI on the HTTP server. Three documentation sources are supported: remote URL, local file, and in-memory data.
 
 ```go
 package main
@@ -950,21 +855,21 @@ func main() {
         httpServer.WithDriver(std.NewDriver()),
     )
 
-    // 方式一：远程 URL，前端直接拉取 openapi.json
+    // Option 1: remote URL, the frontend fetches openapi.json directly
     swagger.Register(srv,
         swagger.WithTitle("Petstore"),
         swagger.WithRemoteFileURL("https://petstore3.swagger.io/api/v3/openapi.json"),
         swagger.WithBasePath("/docs/"),
     )
 
-    // 方式二：本地文件，服务端读取并托管
+    // Option 2: local file, the server reads and hosts it
     // swagger.Register(srv,
     //     swagger.WithTitle("API"),
     //     swagger.WithLocalFile("./openapi.json"),
     //     swagger.WithBasePath("/docs/"),
     // )
 
-    // 方式三：内存数据，托管动态生成的文档
+    // Option 3: in-memory data, hosting dynamically generated documentation
     // data := generateOpenAPI()
     // swagger.Register(srv,
     //     swagger.WithTitle("API"),
@@ -976,11 +881,11 @@ func main() {
 }
 ```
 
-访问 `http://localhost:8080/docs/` 即可看到交互式 API 文档。
+Visit `http://localhost:8080/docs/` to view the interactive API documentation.
 
-### ReDoc 文档
+### ReDoc Documentation
 
-备选文档渲染引擎 ReDoc，同样支持远程 URL 和本地文件两种文档源。
+ReDoc, the alternative documentation rendering engine, likewise supports two documentation sources: remote URL and local file.
 
 ```go
 package main
@@ -998,7 +903,7 @@ func main() {
         httpServer.WithDriver(std.NewDriver()),
     )
 
-    // 远程 URL 模式
+    // Remote URL mode
     redoc.Register(srv,
         redoc.WithTitle("Petstore"),
         redoc.WithDescription("A sample API powered by ReDoc"),
@@ -1006,7 +911,7 @@ func main() {
         redoc.WithBasePath("/redoc/"),
     )
 
-    // 本地文件模式
+    // Local file mode
     // redoc.Register(srv,
     //     redoc.WithTitle("Petstore"),
     //     redoc.WithLocalFile("./openapi.json"),
@@ -1017,29 +922,26 @@ func main() {
 }
 ```
 
-访问 `http://localhost:8080/redoc/` 即可看到 ReDoc 渲染的交互式文档。
+Visit `http://localhost:8080/redoc/` to view the interactive documentation rendered by ReDoc.
 
-### 日志示例（Zap）
+### Logging Example (Zap)
 
 ```go
 package main
 
 import (
     "context"
-
-    zap "go.uber.org/zap"
-    zaplog "github.com/tx7do/go-wind-plugins/log/zap"
+    "github.com/tx7do/go-wind-plugins/log/zap"
 )
 
 func main() {
-    zlog, _ := zap.NewProduction()
-    logger := zaplog.NewZapLogger(zlog)
+    logger, _ := zap.NewZapLogger()
     logger.Info(context.Background(), "service started", "port", 8080)
     logger.With("module", "auth").Error(context.Background(), "token expired")
 }
 ```
 
-### 分布式追踪示例（OTLP）
+### Distributed Tracing Example (OTLP)
 
 ```go
 package main
@@ -1053,31 +955,31 @@ import (
 )
 
 func main() {
-    // 创建 OTLP TracerProvider（自动注册为全局 TracerProvider）
+    // Create OTLP TracerProvider (auto-registers as global TracerProvider)
     tp, err := otlp.New(
         otlp.WithEndpoint("localhost:4317"),     // OTLP collector endpoint
-        otlp.WithServiceName("my-service"),      // 服务名称
-        otlp.WithServiceVersion("v1.0.0"),       // 服务版本
-        otlp.WithSampleRatio(1.0),               // 全量采样
-        otlp.WithInsecure(true),                 // 禁用 TLS
+        otlp.WithServiceName("my-service"),      // Service name
+        otlp.WithServiceVersion("v1.0.0"),       // Service version
+        otlp.WithSampleRatio(1.0),               // Full sampling
+        otlp.WithInsecure(true),                 // Disable TLS
     )
     if err != nil {
         panic(err)
     }
     defer tp.Shutdown(context.Background())
 
-    // 使用标准 OpenTelemetry API 创建 tracer
+    // Use the standard OpenTelemetry API to create a tracer
     tracer := tp.Tracer("my-service")
 
-    // 创建 span
+    // Create span
     ctx, span := tracer.Start(context.Background(), "handle-request")
     defer span.End()
 
-    // 模拟业务逻辑
+    // Simulate business logic
     time.Sleep(100 * time.Millisecond)
     fmt.Println("Request processed")
 
-    // 嵌套 span
+    // Nested span
     _, childSpan := tracer.Start(ctx, "database-query")
     defer childSpan.End()
     time.Sleep(50 * time.Millisecond)
@@ -1085,7 +987,7 @@ func main() {
 }
 ```
 
-**运行前提**：需要先启动 OTLP collector，例如使用 Jaeger：
+**Prerequisite**: Start an OTLP collector first, e.g., using Jaeger:
 
 ```bash
 docker run -d --name jaeger \
@@ -1095,9 +997,9 @@ docker run -d --name jaeger \
   jaegertracing/jaeger:latest
 ```
 
-然后访问 http://localhost:16686 查看 trace。
+Then visit http://localhost:16686 to view traces.
 
-### 指标监控示例（Prometheus）
+### Metrics Example (Prometheus)
 
 ```go
 package main
@@ -1113,7 +1015,7 @@ import (
 )
 
 func main() {
-    // 创建 Prometheus 指标 provider
+    // Create Prometheus metrics provider
     m, err := prometheus.NewWithDefaultRegistry(
         prometheus.WithNamespace("myapp"),
     )
@@ -1121,20 +1023,20 @@ func main() {
         log.Fatal(err)
     }
 
-    // 记录指标
+    // Record metrics
     ctx := context.Background()
     m.Counter(ctx, "requests_total", 1, map[string]string{"method": "GET"})
     m.Histogram(ctx, "request_duration_seconds", 0.042, map[string]string{"method": "GET"})
     m.Gauge(ctx, "queue_depth", 42, map[string]string{"queue": "email"})
 
-    // 暴露 /metrics 端点供 Prometheus 抓取
+    // Expose /metrics endpoint for Prometheus scraping
     http.Handle("/metrics", promhttp.Handler())
     log.Println("metrics on :9090/metrics")
     log.Fatal(http.ListenAndServe(":9090", nil))
 }
 ```
 
-### 消息代理示例（Kafka）
+### Broker Example (Kafka)
 
 ```go
 package main
@@ -1149,7 +1051,7 @@ import (
 )
 
 func main() {
-    // 创建 Kafka Broker
+    // Create Kafka broker
     b := kafkaBroker.NewBroker(
         broker.WithAddress("localhost:9092"),
         broker.WithCodec("json"),
@@ -1163,7 +1065,7 @@ func main() {
     }
     defer b.Disconnect()
 
-    // 发布消息
+    // Publish
     ctx := context.Background()
     msg := map[string]any{"temperature": 25.5, "humidity": 60.0}
     err := b.Publish(ctx, "sensor.temperature",
@@ -1176,7 +1078,7 @@ func main() {
     }
     fmt.Println("message published")
 
-    // 订阅消息
+    // Subscribe
     _, err = b.Subscribe("sensor.temperature",
         func(ctx context.Context, event broker.Event) error {
             slog.Info("received",
@@ -1191,11 +1093,11 @@ func main() {
         panic(err)
     }
 
-    select {} // 阻塞等待消息
+    select {} // Block and wait for messages
 }
 ```
 
-### AI（大模型集成）示例（LangChainGo）
+### AI / LLM Example (LangChainGo)
 
 ```go
 package main
@@ -1204,14 +1106,15 @@ import (
     "context"
     "fmt"
 
+    "github.com/tx7do/go-wind-plugins/ai"
     "github.com/tx7do/go-wind-plugins/ai/langchaingo"
 )
 
 func main() {
-    cfg := &langchaingo.Config{
-        Type:      langchaingo.ModelTypeCloud,
+    cfg := &ai.Config{
+        Type:      ai.ModelTypeCloud,
         ModelName: "gpt-4o",
-        Cloud: &langchaingo.CloudConfig{
+        Cloud: &ai.CloudConfig{
             ApiKey:  "sk-xxx",
             BaseUrl: "https://api.openai.com/v1",
         },
@@ -1234,41 +1137,41 @@ func main() {
 ```
 
 ---
-## 设计理念
+## Design Philosophy
 
-### 乐高式组合
+### Lego-Style Composition
 
-go-wind-plugins 遵循 **接口优先、实现可选** 的设计原则：
+go-wind-plugins follows the principle of **interfaces first, implementations optional**:
 
-1. **核心框架定义接口**：`go-wind` 定义 `Reader`、`Registrar`、`Logger`、`Server` 等标准接口
-2. **插件实现接口**：每个插件模块只实现对应的标准接口，如 etcd 配置中心实现 `config.Reader` + `config.ValueWatcher`
-3. **应用层注入**：业务代码通过接口引用插件，编译时选择具体实现，切换引擎只需改一行 import
+1. **Core framework defines interfaces**: `go-wind` defines `Reader`, `Registrar`, `Logger`, `Server` and other standard interfaces
+2. **Plugins implement interfaces**: Each plugin module implements only the corresponding standard interface
+3. **Application-layer injection**: Business code references plugins through interfaces; switching engines is just an import change
 
-### 独立版本管理
+### Independent Versioning
 
-每个子模块拥有独立的 `go.mod`，可以单独发布版本：
+Each submodule has its own `go.mod` and can be versioned independently:
 
 ```
-github.com/tx7do/go-wind-plugins/config      # 接口定义包
-github.com/tx7do/go-wind-plugins/config/etcd  # etcd 实现
-github.com/tx7do/go-wind-plugins/registry     # 接口定义包
-github.com/tx7do/go-wind-plugins/registry/nacos # nacos 实现
+github.com/tx7do/go-wind-plugins/config        # Interface definitions
+github.com/tx7do/go-wind-plugins/config/etcd    # etcd implementation
+github.com/tx7do/go-wind-plugins/registry       # Interface definitions
+github.com/tx7do/go-wind-plugins/registry/nacos # nacos implementation
 ```
 
 ---
 
-## 参与贡献
+## Contributing
 
-欢迎提交 Issue 和 Pull Request！
+Issues and Pull Requests are welcome!
 
-1. Fork 本仓库
-2. 创建特性分支：`git checkout -b feature/new-plugin`
-3. 提交变更：`git commit -m 'feat: add new plugin'`
-4. 推送分支：`git push origin feature/new-plugin`
-5. 提交 Pull Request
+1. Fork this repository
+2. Create a feature branch: `git checkout -b feature/new-plugin`
+3. Commit changes: `git commit -m 'feat: add new plugin'`
+4. Push branch: `git push origin feature/new-plugin`
+5. Submit a Pull Request
 
 ---
 
-## 开源许可
+## License
 
 [MIT License](LICENSE) © 2026 GoWind
