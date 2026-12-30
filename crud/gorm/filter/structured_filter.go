@@ -14,6 +14,7 @@ import (
 	"github.com/tx7do/go-utils/stringcase"
 
 	paginationV1 "github.com/tx7do/go-wind-plugins/crud/api/gen/go/pagination/v1"
+	"github.com/tx7do/go-wind-plugins/crud/pagination"
 )
 
 // StructuredFilter 基于 FilterExpr 的 GORM 过滤器
@@ -155,15 +156,27 @@ func (sf StructuredFilter) condExpr(db *gorm.DB, cond *paginationV1.FilterCondit
 	if cond == nil {
 		return "", nil, nil
 	}
+	// 值解析：普通条件值在 Value；JSONB 点路径条件的值由 query_string_converter
+	// 填在 ValueOneof.JsonValue（google.protobuf.Value）里，不做解析的话算子拿到
+	// 的是空串——CONTAINS 退化成 LIKE '%%'（恒真）、EQ 退化成 = ''（恒假）。
 	val := ""
 	switch cond.ValueOneof.(type) {
-	case *paginationV1.FilterCondition_Value:
-		val = cond.GetValue()
+	case *paginationV1.FilterCondition_JsonValue:
+		val = pagination.StructValueToString(cond.GetJsonValue())
 	default:
+		val = cond.GetValue()
 	}
 
 	var field string
-	if strings.Contains(cond.GetField(), ".") {
+	if jp := cond.GetJsonPath(); jp != "" {
+		// 支持 QueryStringConverter 产生的 Field + JsonPath 分离结构
+		col := stringcase.ToSnakeCase(cond.GetField())
+		exprStr, _ := sf.processor.JsonbFieldExpr(db, jp, col)
+		if exprStr == "" {
+			return "", nil, fmt.Errorf("invalid filter field %q", cond.GetField()+"."+jp)
+		}
+		field = exprStr
+	} else if strings.Contains(cond.GetField(), ".") {
 		// 支持 JSON 字段 (e.g. preferences.daily_email)
 		parts := strings.SplitN(cond.GetField(), ".", 2)
 		col := stringcase.ToSnakeCase(parts[0])

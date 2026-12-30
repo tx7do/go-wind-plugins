@@ -54,15 +54,15 @@ func openHookTestDB(t *testing.T, models ...any) *gorm.DB {
 }
 
 // viewerContext builds a context carrying a stub viewer with the given tenant.
-func viewerContext(tid uint64) context.Context {
+func viewerContext(tid int64) context.Context {
 	return viewer.WithContext(context.Background(), &hookStubViewer{tid: tid})
 }
 
-type hookStubViewer struct{ tid uint64 }
+type hookStubViewer struct{ tid int64 }
 
-func (s *hookStubViewer) UserID() uint64                 { return 0 }
-func (s *hookStubViewer) TenantID() uint64               { return s.tid }
-func (s *hookStubViewer) OrgUnitID() uint64              { return 0 }
+func (s *hookStubViewer) UserID() int64                  { return 0 }
+func (s *hookStubViewer) TenantID() int64                { return s.tid }
+func (s *hookStubViewer) OrgUnitID() int64               { return 0 }
 func (s *hookStubViewer) Permissions() []string          { return nil }
 func (s *hookStubViewer) Roles() []string                { return nil }
 func (s *hookStubViewer) DataScope() []viewer.DataScope  { return nil }
@@ -142,11 +142,11 @@ func TestTenantIDHook_SystemContextKeepsExplicitValue(t *testing.T) {
 	}
 }
 
-type systemViewer struct{ tid uint64 }
+type systemViewer struct{ tid int64 }
 
-func (s *systemViewer) UserID() uint64                 { return 0 }
-func (s *systemViewer) TenantID() uint64               { return s.tid }
-func (s *systemViewer) OrgUnitID() uint64              { return 0 }
+func (s *systemViewer) UserID() int64                  { return 0 }
+func (s *systemViewer) TenantID() int64                { return s.tid }
+func (s *systemViewer) OrgUnitID() int64               { return 0 }
 func (s *systemViewer) Permissions() []string          { return nil }
 func (s *systemViewer) Roles() []string                { return nil }
 func (s *systemViewer) DataScope() []viewer.DataScope  { return nil }

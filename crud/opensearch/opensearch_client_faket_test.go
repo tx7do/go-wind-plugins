@@ -866,7 +866,7 @@ func TestClusterAndSnapshots(t *testing.T) {
 // Pure helpers
 // ---------------------------------------------------------------------------
 
-func TestParseErrorMessage(t *testing.T) {
+func TestParseErrorMessage_Fake(t *testing.T) {
 	resp := &http.Response{Body: io.NopCloser(strings.NewReader(`{"error":{"reason":"r"},"status":400}`))}
 	er, err := ParseErrorMessage(resp.Body)
 	if err != nil || er.Status != 400 || er.Error.Reason != "r" {

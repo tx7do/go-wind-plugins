@@ -14,9 +14,9 @@ import (
 
 // stubViewer is a configurable viewer.Context for tests.
 type stubViewer struct {
-	uid         uint64
-	tid         uint64
-	orgUnit     uint64
+	uid         int64
+	tid         int64
+	orgUnit     int64
 	perms       []string
 	roles       []string
 	scopes      []viewer.DataScope
@@ -25,9 +25,9 @@ type stubViewer struct {
 	shouldAudit bool
 }
 
-func (s *stubViewer) UserID() uint64                { return s.uid }
-func (s *stubViewer) TenantID() uint64              { return s.tid }
-func (s *stubViewer) OrgUnitID() uint64             { return s.orgUnit }
+func (s *stubViewer) UserID() int64                 { return s.uid }
+func (s *stubViewer) TenantID() int64               { return s.tid }
+func (s *stubViewer) OrgUnitID() int64              { return s.orgUnit }
 func (s *stubViewer) Permissions() []string         { return s.perms }
 func (s *stubViewer) Roles() []string               { return s.roles }
 func (s *stubViewer) DataScope() []viewer.DataScope { return s.scopes }
@@ -50,11 +50,11 @@ func (s *stubViewer) ShouldAudit() bool       { return s.shouldAudit }
 
 // scopedEntity mimics an entity embedding a tenant-scoped mixin.
 type scopedEntity struct {
-	tenantID *uint32
+	tenantID *int64
 }
 
-func (e *scopedEntity) GetTenantID() *uint32 { return e.tenantID }
-func (e *scopedEntity) SetTenantID(v uint32) {
+func (e *scopedEntity) GetTenantID() *int64 { return e.tenantID }
+func (e *scopedEntity) SetTenantID(v int64) {
 	x := v
 	e.tenantID = &x
 }
@@ -294,7 +294,7 @@ func TestEnforceOnScopedInstance_TenantContextForcesSet(t *testing.T) {
 
 func TestEnforceOnScopedInstance_PlatformContextKeepsValue(t *testing.T) {
 	ctx := viewer.WithContext(context.Background(), &stubViewer{tid: 0})
-	existing := uint32(99)
+	existing := int64(99)
 	e := &scopedEntity{tenantID: &existing}
 	if err := viewer.EnforceOnScopedInstance(ctx, e); err != nil {
 		t.Fatalf("EnforceOnScopedInstance: %v", err)

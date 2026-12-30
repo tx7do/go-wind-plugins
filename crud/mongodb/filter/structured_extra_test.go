@@ -55,7 +55,7 @@ func TestBuildCond_OperatorMatrix(t *testing.T) {
 		{"EQ", paginationV1.Operator_EQ, "v", nil, bsonV2.M{"f": "v"}},
 		{"NEQ", paginationV1.Operator_NEQ, "v", nil, bsonV2.M{"f": bsonV2.M{"$ne": "v"}}},
 		{"IN json", paginationV1.Operator_IN, `["a","b"]`, nil, bsonV2.M{"f": bsonV2.M{"$in": []any{"a", "b"}}}},
-		{"IN json empty", paginationV1.Operator_IN, `[]`, nil, falseExpr},
+		{"IN json empty", paginationV1.Operator_IN, `[]`, nil, bsonV2.M{"$expr": bsonV2.M{"$eq": bsonV2.A{1, 0}}}},
 		{"IN values", paginationV1.Operator_IN, "", []string{"a", "b"}, bsonV2.M{"f": bsonV2.M{"$in": []any{"a", "b"}}}},
 		{"NIN json", paginationV1.Operator_NIN, `["a"]`, nil, bsonV2.M{"f": bsonV2.M{"$nin": []any{"a"}}}},
 		{"NIN json empty", paginationV1.Operator_NIN, `[]`, nil, nil},

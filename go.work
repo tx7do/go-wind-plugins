@@ -1,4 +1,4 @@
-go 1.26.4
+go 1.26.11
 
 // Redirect the old monolithic genproto to a version where the googleapis/rpc
 // subpackages have been split out, avoiding ambiguous import conflicts with
@@ -60,6 +60,7 @@ use (
 	./crud/entgo
 	./crud/gorm
 	./crud/influxdb
+	./crud/meilisearch
 	./crud/milvus
 	./crud/mongodb
 	./crud/neo4j

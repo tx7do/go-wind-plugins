@@ -1,6 +1,6 @@
 module github.com/tx7do/go-wind-plugins/crud/api
 
-go 1.24.11
+go 1.26
 
 require (
 	github.com/google/gnostic v0.7.1
@@ -8,6 +8,6 @@ require (
 )
 
 require (
-	github.com/google/gnostic-models v0.7.1 // indirect
-	go.yaml.in/yaml/v3 v3.0.5 // indirect
+	github.com/google/gnostic-models v0.7.3 // indirect
+	go.yaml.in/yaml/v3 v3.0.6 // indirect
 )

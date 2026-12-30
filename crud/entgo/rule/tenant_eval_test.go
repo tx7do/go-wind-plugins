@@ -21,17 +21,17 @@ import (
 // ---------------------------------------------------------------------------
 
 type scopedViewer struct {
-	tid      uint64
-	uid      uint64
+	tid      int64
+	uid      int64
 	platform bool
 	system   bool
 	allow    bool
 	scopes   []viewer.DataScope
 }
 
-func (s *scopedViewer) UserID() uint64                 { return s.uid }
-func (s *scopedViewer) TenantID() uint64               { return s.tid }
-func (s *scopedViewer) OrgUnitID() uint64              { return 0 }
+func (s *scopedViewer) UserID() int64                  { return s.uid }
+func (s *scopedViewer) TenantID() int64                { return s.tid }
+func (s *scopedViewer) OrgUnitID() int64               { return 0 }
 func (s *scopedViewer) Permissions() []string          { return nil }
 func (s *scopedViewer) Roles() []string                { return nil }
 func (s *scopedViewer) DataScope() []viewer.DataScope  { return s.scopes }
@@ -321,8 +321,8 @@ func TestPermissionRule(t *testing.T) {
 	if err := rule.PermissionRule(scopedCtx(&scopedViewer{
 		tid: 1,
 		scopes: []viewer.DataScope{
-			{ScopeType: viewer.ScopeTypeUnit, TargetIDs: []uint64{3, 4}},
-			{ScopeType: viewer.ScopeTypeUser, TargetIDs: []uint64{7}},
+			{ScopeType: viewer.ScopeTypeUnit, TargetIDs: []int64{3, 4}},
+			{ScopeType: viewer.ScopeTypeUser, TargetIDs: []int64{7}},
 		},
 	}), f); err != nil {
 		t.Fatalf("unit+user scopes: %v", err)

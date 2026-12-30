@@ -22,7 +22,7 @@ type (
 	}
 )
 
-type TenantPrivacy[T uint32 | uint64] struct {
+type TenantPrivacy[T uint32 | int64 | uint64] struct {
 	decision error
 }
 
@@ -100,7 +100,7 @@ func (f TenantPrivacy[T]) EvalMutation(ctx context.Context, m ent.Mutation) erro
 		return nil
 	}
 
-	if vc.IsPlatformContext() {
+	if vc.IsPlatformContext() || vc.IsSystemContext() {
 		// 如果管理员在代码里写了 .SetTenantID(101)，则尊重管理员的选择
 		if _, set := m.Field("tenant_id"); set {
 			return nil
@@ -121,7 +121,7 @@ func (f TenantPrivacy[T]) EvalMutation(ctx context.Context, m ent.Mutation) erro
 	if mf := rv.MethodByName("SetField"); mf.IsValid() && mf.Kind() == reflect.Func {
 		// 仅在方法接受两个参数时调用，避免 panic
 		if mf.Type().NumIn() == 2 {
-			mf.Call([]reflect.Value{reflect.ValueOf("tenant_id"), reflect.ValueOf(tid)})
+			mf.Call([]reflect.Value{reflect.ValueOf("tenant_id"), reflect.ValueOf(T(tid))})
 			return nil
 		}
 	}
@@ -214,7 +214,7 @@ func InjectTenantWhereIntoBuilder[ENTITY any](ctx context.Context, builder any) 
 
 // injectTenantWhereReflect 是 InjectTenantWhereIntoBuilder 的反射核心，
 // 与 TenantPrivacy.injectTenantWhere 同构，区别仅在于目标对象不是 ent.Query。
-func injectTenantWhereReflect(builder any, tenantID uint64) error {
+func injectTenantWhereReflect(builder any, tenantID int64) error {
 	if builder == nil {
 		return nil
 	}

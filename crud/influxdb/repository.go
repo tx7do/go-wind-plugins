@@ -57,6 +57,9 @@ func NewRepository[DTO any, ENTITY any](client *Client, collection string) *Repo
 
 // ListWithPaging 针对 paginationV1.PagingRequest 的列表查询（兼容 Query/OrQuery/FilterExpr）
 func (r *Repository[DTO, ENTITY]) ListWithPaging(ctx context.Context, req *paginationV1.PagingRequest) ([]*DTO, int64, error) {
+	if req == nil {
+		return nil, 0, errors.New("paging request is nil")
+	}
 	if r.client == nil {
 		return nil, 0, errors.New("influxdb database is nil")
 	}
@@ -117,8 +120,8 @@ func (r *Repository[DTO, ENTITY]) ListWithPaging(ctx context.Context, req *pagin
 		qb.Limit(paginator.NoPagingMaxLimit)
 	}
 
-	// 计数：不带分页 LIMIT 的查询，否则 total 会被截断到页长
-	total, err := r.client.Count(ctx, qb.BuildWithoutPaging())
+	// 计数：使用 SELECT COUNT(*)（不带分页 LIMIT/OFFSET），避免返回任意数值列或被截断
+	total, err := r.client.Count(ctx, qb.BuildCount())
 	if err != nil {
 		return nil, 0, err
 	}
@@ -128,6 +131,9 @@ func (r *Repository[DTO, ENTITY]) ListWithPaging(ctx context.Context, req *pagin
 
 // ListWithPagination 针对 paginationV1.PaginationRequest 的列表查询
 func (r *Repository[DTO, ENTITY]) ListWithPagination(ctx context.Context, req *paginationV1.PaginationRequest) ([]*DTO, int64, error) {
+	if req == nil {
+		return nil, 0, errors.New("pagination request is nil")
+	}
 	if r.client == nil {
 		return nil, 0, errors.New("influxdb database is nil")
 	}
@@ -187,8 +193,8 @@ func (r *Repository[DTO, ENTITY]) ListWithPagination(ctx context.Context, req *p
 		}
 	}
 
-	// 计数：不带分页 LIMIT 的查询，否则 total 会被截断到页长
-	total, err := r.client.Count(ctx, qb.BuildWithoutPaging())
+	// 计数：使用 SELECT COUNT(*)（不带分页 LIMIT/OFFSET），避免返回任意数值列或被截断
+	total, err := r.client.Count(ctx, qb.BuildCount())
 	if err != nil {
 		return nil, 0, err
 	}
@@ -245,7 +251,7 @@ func (r *Repository[DTO, ENTITY]) Count(ctx context.Context, baseWhere string, w
 		qb.WhereFromRaw(baseWhere)
 	}
 
-	aSql := qb.Build()
+	aSql := qb.BuildCount()
 	if aSql == "" {
 		return 0, errors.New("query builder produced empty query")
 	}

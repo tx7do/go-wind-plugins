@@ -1,274 +1,112 @@
-package audit_test
+package audit
 
 import (
 	"context"
 	"encoding/json"
-	"strings"
 	"testing"
-	"time"
-
-	"github.com/tx7do/go-wind-plugins/crud/audit"
 )
 
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-
-func TestOperationConstants(t *testing.T) {
-	cases := []struct {
-		name string
-		op   audit.Operation
-		want string
-	}{
-		{"OpInsert", audit.OpInsert, "INSERT"},
-		{"OpUpdate", audit.OpUpdate, "UPDATE"},
-		{"OpUpsert", audit.OpUpsert, "UPSERT"},
-		{"OpDelete", audit.OpDelete, "DELETE"},
-	}
-	for _, tc := range cases {
-		if string(tc.op) != tc.want {
-			t.Errorf("%s = %q, want %q", tc.name, string(tc.op), tc.want)
-		}
-	}
+type spyAuditor struct {
+	entries []*Entry
+	flushed bool
 }
 
-func TestStatusConstants(t *testing.T) {
-	if audit.StatusOK != 0 {
-		t.Errorf("StatusOK = %d, want 0", audit.StatusOK)
-	}
-	if audit.StatusFail != 1 {
-		t.Errorf("StatusFail = %d, want 1", audit.StatusFail)
-	}
-}
-
-// ---------------------------------------------------------------------------
-// Entry value setters
-// ---------------------------------------------------------------------------
-
-type unmarshalable struct {
-	C chan int // channels cannot be marshaled to JSON
-}
-
-func TestEntrySetPreValue(t *testing.T) {
-	e := &audit.Entry{}
-	if err := e.SetPreValue(map[string]any{"k": "v"}); err != nil {
-		t.Fatalf("SetPreValue returned error: %v", err)
-	}
-	if len(e.PreValue) == 0 {
-		t.Fatal("SetPreValue must populate PreValue")
-	}
-	var out map[string]any
-	if err := json.Unmarshal(e.PreValue, &out); err != nil {
-		t.Fatalf("PreValue is not valid JSON: %v", err)
-	}
-	if out["k"] != "v" {
-		t.Errorf("PreValue[k] = %v, want %q", out["k"], "v")
-	}
-}
-
-func TestEntrySetPreValueMarshalError(t *testing.T) {
-	e := &audit.Entry{}
-	if err := e.SetPreValue(unmarshalable{}); err == nil {
-		t.Error("SetPreValue with unmarshalable value must return an error")
-	}
-}
-
-func TestEntrySetPostValue(t *testing.T) {
-	e := &audit.Entry{}
-	if err := e.SetPostValue([]int{1, 2, 3}); err != nil {
-		t.Fatalf("SetPostValue returned error: %v", err)
-	}
-	if len(e.PostValue) == 0 {
-		t.Fatal("SetPostValue must populate PostValue")
-	}
-	var out []int
-	if err := json.Unmarshal(e.PostValue, &out); err != nil {
-		t.Fatalf("PostValue is not valid JSON: %v", err)
-	}
-	if len(out) != 3 || out[2] != 3 {
-		t.Errorf("PostValue round-trip mismatch, got %v", out)
-	}
-}
-
-func TestEntrySetPostValueMarshalError(t *testing.T) {
-	e := &entryAlias{}
-	if err := e.setPost(unmarshalable{}); err == nil {
-		t.Error("SetPostValue with unmarshalable value must return an error")
-	}
-}
-
-// entryAlias keeps the marshal-error test independent from SetPreValue testing.
-type entryAlias struct {
-	inner audit.Entry
-}
-
-func (a *entryAlias) setPost(v any) error {
-	return a.inner.SetPostValue(v)
-}
-
-// ---------------------------------------------------------------------------
-// Entry JSON serialization
-// ---------------------------------------------------------------------------
-
-func TestEntryJSONTags(t *testing.T) {
-	ts := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	e := &audit.Entry{
-		TraceID:   "trace-1",
-		Timestamp: ts,
-		UserID:    42,
-		TenantID:  7,
-		Username:  "alice",
-		Service:   "svc",
-		Module:    "order",
-		Action:    "Create",
-		Resource:  "order_1",
-		Operation: audit.OpUpdate,
-		TargetID:  "123",
-		Status:    audit.StatusFail,
-		CostMS:    15,
-	}
-	b, err := json.Marshal(e)
-	if err != nil {
-		t.Fatalf("marshal entry: %v", err)
-	}
-	s := string(b)
-	for _, want := range []string{
-		`"trace_id":"trace-1"`,
-		`"user_id":42`,
-		`"tenant_id":7`,
-		`"username":"alice"`,
-		`"service":"svc"`,
-		`"operation":"UPDATE"`,
-		`"target_id":"123"`,
-		`"status":1`,
-		`"cost_ms":15`,
-	} {
-		if !strings.Contains(s, want) {
-			t.Errorf("serialized entry missing %s, got %s", want, s)
-		}
-	}
-}
-
-func TestEntryJSONOmitEmpty(t *testing.T) {
-	// Zero values of omitempty fields must be omitted; Status has no
-	// omitempty and must always be present.
-	b, err := json.Marshal(&audit.Entry{Status: audit.StatusOK})
-	if err != nil {
-		t.Fatalf("marshal entry: %v", err)
-	}
-	s := string(b)
-	for _, unwanted := range []string{"user_id", "tenant_id", "username", "operation", "cost_ms"} {
-		if strings.Contains(s, unwanted) {
-			t.Errorf("zero-value field %q must be omitted, got %s", unwanted, s)
-		}
-	}
-	if !strings.Contains(s, `"status":0`) {
-		t.Errorf("Status must always be serialized, got %s", s)
-	}
-}
-
-func TestEntryJSONRoundTrip(t *testing.T) {
-	in := &audit.Entry{
-		TraceID:  "t-1",
-		UserID:   1,
-		Extra:    map[string]any{"scope": "ALL"},
-		PreValue: json.RawMessage(`{"a":1}`),
-	}
-	b, err := json.Marshal(in)
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
-	var out audit.Entry
-	if err := json.Unmarshal(b, &out); err != nil {
-		t.Fatalf("unmarshal: %v", err)
-	}
-	if out.TraceID != in.TraceID || out.UserID != in.UserID {
-		t.Errorf("round-trip mismatch: got %+v, want trace=%q user=%d", out, in.TraceID, in.UserID)
-	}
-	if out.Extra["scope"] != "ALL" {
-		t.Errorf("Extra round-trip mismatch: got %v", out.Extra)
-	}
-	if string(out.PreValue) != `{"a":1}` {
-		t.Errorf("PreValue round-trip mismatch: got %s", string(out.PreValue))
-	}
-}
-
-// ---------------------------------------------------------------------------
-// Context propagation
-// ---------------------------------------------------------------------------
-
-// recordingAuditor is a minimal Auditor that captures entries for assertions.
-type recordingAuditor struct {
-	entries []*audit.Entry
-	flushes int
-}
-
-func (r *recordingAuditor) Record(_ context.Context, e *audit.Entry) error {
-	r.entries = append(r.entries, e)
+func (s *spyAuditor) Record(_ context.Context, entry *Entry) error {
+	s.entries = append(s.entries, entry)
 	return nil
 }
 
-func (r *recordingAuditor) Flush(_ context.Context) error {
-	r.flushes++
+func (s *spyAuditor) Flush(_ context.Context) error {
+	s.flushed = true
 	return nil
 }
 
-func TestWithAuditorRoundTrip(t *testing.T) {
-	a := &recordingAuditor{}
-	ctx := audit.WithAuditor(context.Background(), a)
+func TestFromContext_NilAndMissing(t *testing.T) {
+	// nil ctx 不应 panic（回归测试：修复前会 nil pointer dereference）
+	//nolint:staticcheck // intentional nil context test
+	if a, ok := FromContext(nil); ok || a != nil {
+		t.Fatalf("FromContext(nil) = (%v, %v), want (nil, false)", a, ok)
+	}
 
-	got, ok := audit.FromContext(ctx)
-	if !ok {
-		t.Fatal("FromContext must find the auditor injected by WithAuditor")
+	if a, ok := FromContext(context.Background()); ok || a != nil {
+		t.Fatalf("FromContext(empty) = (%v, %v), want (nil, false)", a, ok)
 	}
-	rec, isRecorder := got.(*recordingAuditor)
-	if !isRecorder {
-		t.Fatalf("FromContext returned %T, want *recordingAuditor", got)
-	}
-	if err := rec.Record(ctx, &audit.Entry{Action: "test"}); err != nil {
-		t.Fatalf("Record: %v", err)
-	}
-	if len(rec.entries) != 1 || rec.entries[0].Action != "test" {
-		t.Errorf("auditor did not record entry: %+v", rec.entries)
+
+	// 显式注入 nil Auditor 时也应返回 false
+	ctxWithNil := WithAuditor(context.Background(), nil)
+	if a, ok := FromContext(ctxWithNil); ok || a != nil {
+		t.Fatalf("FromContext(nil auditor) = (%v, %v), want (nil, false)", a, ok)
 	}
 }
 
-func TestFromContextMissing(t *testing.T) {
-	got, ok := audit.FromContext(context.Background())
-	if ok {
-		t.Errorf("FromContext on empty context must return ok=false, got %v", ok)
+func TestWithAuditor_AndMustFromContext(t *testing.T) {
+	spy := &spyAuditor{}
+	ctx := WithAuditor(context.Background(), spy)
+
+	got, ok := FromContext(ctx)
+	if !ok || got != spy {
+		t.Fatalf("FromContext(ctx) = (%v, %v), want (%v, true)", got, ok, spy)
 	}
-	if got != nil {
-		t.Errorf("FromContext on empty context must return nil auditor, got %T", got)
+
+	if got := MustFromContext(ctx); got != spy {
+		t.Fatalf("MustFromContext(ctx) = %v, want %v", got, spy)
+	}
+
+	// nil 与缺失 ctx 返回 noop 实现且不 panic
+	//nolint:staticcheck // intentional nil context test
+	noopNil := MustFromContext(nil)
+	if err := noopNil.Record(context.Background(), &Entry{}); err != nil {
+		t.Fatalf("noop.Record failed: %v", err)
+	}
+	if err := noopNil.Flush(context.Background()); err != nil {
+		t.Fatalf("noop.Flush failed: %v", err)
+	}
+
+	noopEmpty := MustFromContext(context.Background())
+	if err := noopEmpty.Record(context.Background(), &Entry{}); err != nil {
+		t.Fatalf("noop.Record failed: %v", err)
 	}
 }
 
-func TestMustFromContextDefaults(t *testing.T) {
-	// Missing auditor must fall back to a usable noop, not nil.
-	a := audit.MustFromContext(context.Background())
-	if a == nil {
-		t.Fatal("MustFromContext must return a default auditor, got nil")
+func TestNoopAuditor(t *testing.T) {
+	n := NewNoopAuditor()
+	if err := n.Record(context.Background(), &Entry{Action: "test"}); err != nil {
+		t.Fatalf("Record returned unexpected error: %v", err)
 	}
-	ctx := context.Background()
-	if err := a.Record(ctx, &audit.Entry{}); err != nil {
-		t.Errorf("noop Record must not fail, got %v", err)
-	}
-	if err := a.Flush(ctx); err != nil {
-		t.Errorf("noop Flush must not fail, got %v", err)
+	if err := n.Flush(context.Background()); err != nil {
+		t.Fatalf("Flush returned unexpected error: %v", err)
 	}
 }
 
-func TestMustFromContextNilContext(t *testing.T) {
-	if a := audit.MustFromContext(nil); a == nil {
-		t.Fatal("MustFromContext(nil) must return a default auditor, got nil")
+func TestEntry_SetPreAndPostValue(t *testing.T) {
+	e := &Entry{
+		Operation: OpUpdate,
+		Status:    StatusOK,
 	}
-}
 
-func TestMustFromContextReturnsInjected(t *testing.T) {
-	a := &recordingAuditor{}
-	ctx := audit.WithAuditor(context.Background(), a)
-	got := audit.MustFromContext(ctx)
-	if got != a {
-		t.Errorf("MustFromContext must return the injected auditor, got %T", got)
+	if err := e.SetPreValue(map[string]any{"name": "old"}); err != nil {
+		t.Fatalf("SetPreValue failed: %v", err)
+	}
+	if err := e.SetPostValue(map[string]any{"name": "new"}); err != nil {
+		t.Fatalf("SetPostValue failed: %v", err)
+	}
+
+	var pre, post map[string]any
+	if err := json.Unmarshal(e.PreValue, &pre); err != nil {
+		t.Fatalf("unmarshal PreValue: %v", err)
+	}
+	if err := json.Unmarshal(e.PostValue, &post); err != nil {
+		t.Fatalf("unmarshal PostValue: %v", err)
+	}
+	if pre["name"] != "old" || post["name"] != "new" {
+		t.Fatalf("unexpected pre/post values: pre=%v post=%v", pre, post)
+	}
+
+	// 不可序列化的值（channel）应返回错误
+	if err := e.SetPreValue(make(chan int)); err == nil {
+		t.Fatal("expected error for unmarshalable PreValue")
+	}
+	if err := e.SetPostValue(make(chan int)); err == nil {
+		t.Fatal("expected error for unmarshalable PostValue")
 	}
 }

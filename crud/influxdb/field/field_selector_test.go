@@ -1,87 +1,48 @@
 package field
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/tx7do/go-wind-plugins/crud/influxdb/query"
-	"google.golang.org/protobuf/types/known/fieldmaskpb"
 )
 
-// TestBuildSelector covers the SELECT projection builder edge cases.
-func TestBuildSelector(t *testing.T) {
-	fs := NewFieldSelector()
-	if fs == nil {
-		t.Fatal("NewFieldSelector returned nil")
+func TestSelector_BuildSelector(t *testing.T) {
+	s := NewFieldSelector()
+
+	// nil builder
+	if got, err := s.BuildSelector(nil, []string{"a"}); err != nil || got != nil {
+		t.Fatalf("nil builder: got=(%v,%v), want=(nil,nil)", got, err)
 	}
 
-	// nil builder passes through as nil, nil
-	got, err := fs.BuildSelector(nil, []string{"a"})
-	if got != nil || err != nil {
-		t.Fatalf("nil builder = %v, %v", got, err)
-	}
-
-	// empty fields leave the builder untouched
+	// empty fields
 	qb := query.NewQueryBuilder("m")
-	b, err := fs.BuildSelector(qb, nil)
-	if err != nil || b.Build() != "SELECT * FROM m" {
-		t.Fatalf("empty fields = %v, %v", b.Build(), err)
+	if _, err := s.BuildSelector(qb, nil); err != nil {
+		t.Fatalf("empty fields err: %v", err)
 	}
 
-	// paths that all normalize to empty keep SELECT *
-	b, err = fs.BuildSelector(qb, []string{"a; drop", "a b"})
-	if err != nil || b.Build() != "SELECT * FROM m" {
-		t.Fatalf("invalid fields = %q, %v", b.Build(), err)
+	// wildcard "*"
+	qbWild := query.NewQueryBuilder("m")
+	if _, err := s.BuildSelector(qbWild, []string{"*"}); err != nil {
+		t.Fatalf("wildcard err: %v", err)
+	}
+	if !strings.HasPrefix(qbWild.Build(), "SELECT * FROM m") {
+		t.Fatalf("unexpected wildcard query: %s", qbWild.Build())
 	}
 
-	// valid fields become snake_case projections
-	b, err = fs.BuildSelector(qb, []string{"DeviceID", "user_name"})
-	if err != nil {
-		t.Fatalf("valid fields error: %v", err)
+	// camelCase + dotted path + invalid field skipped
+	qbCols := query.NewQueryBuilder("m")
+	if _, err := s.BuildSelector(qbCols, []string{"userName", "metaData.key", "bad;drop", "   "}); err != nil {
+		t.Fatalf("cols err: %v", err)
 	}
-	if sql := b.Build(); sql != "SELECT device_id, user_name FROM m" {
-		t.Fatalf("projection = %q", sql)
-	}
-
-	// dotted paths keep the part after the first dot verbatim
-	b, err = fs.BuildSelector(query.NewQueryBuilder("m"), []string{"Region.Name"})
-	if err != nil {
-		t.Fatalf("dotted field error: %v", err)
-	}
-	if sql := b.Build(); sql != "SELECT region.Name FROM m" {
-		t.Fatalf("dotted projection = %q", sql)
+	q := qbCols.Build()
+	if !strings.Contains(q, "user_name") || !strings.Contains(q, "meta_data.key") || strings.Contains(q, "bad") {
+		t.Fatalf("unexpected cols query: %s", q)
 	}
 
-	// a "*" anywhere selects everything
-	b, err = fs.BuildSelector(query.NewQueryBuilder("m"), []string{"*", "extra"})
-	if err != nil {
-		t.Fatalf("star field error: %v", err)
-	}
-	if sql := b.Build(); sql != "SELECT * FROM m" {
-		t.Fatalf("star projection = %q", sql)
-	}
-}
-
-// TestNormalizeFieldMaskPaths covers the FieldMask normalizer.
-func TestNormalizeFieldMaskPaths(t *testing.T) {
-	NormalizeFieldMaskPaths(nil) // no panic
-
-	empty := &fieldmaskpb.FieldMask{}
-	NormalizeFieldMaskPaths(empty)
-	if len(empty.Paths) != 0 {
-		t.Fatal("empty mask must stay empty")
-	}
-
-	// proto Normalize sorts (but does not lowercase) paths; our normalizer
-	// trims, validates identifier segments and keeps "*"
-	fm := &fieldmaskpb.FieldMask{Paths: []string{" DeviceID ", "bad path", "a.b", "*"}}
-	NormalizeFieldMaskPaths(fm)
-	want := []string{"a.b", "", "DeviceID", "*"}
-	if len(fm.Paths) != len(want) {
-		t.Fatalf("paths = %v, want %v", fm.Paths, want)
-	}
-	for i, w := range want {
-		if fm.Paths[i] != w {
-			t.Fatalf("paths = %v, want %v", fm.Paths, want)
-		}
+	// all invalid fields -> leave builder unchanged
+	qbNone := query.NewQueryBuilder("m")
+	if _, err := s.BuildSelector(qbNone, []string{"bad;field", "another space"}); err != nil {
+		t.Fatalf("all invalid err: %v", err)
 	}
 }

@@ -26,8 +26,8 @@ import (
 
 // PagingResult 是通用的分页返回结构，包含 items 和 total 字段
 type PagingResult[E any] struct {
-	Items []*E   `json:"items"`
-	Total uint64 `json:"total"`
+	Items []*E  `json:"items"`
+	Total int64 `json:"total"`
 }
 
 // Repository GORM 仓库，包含常用的 CRUD 方法
@@ -95,7 +95,11 @@ func expandINPlaceholders(where string, n int) string {
 // baseWhere: 可以包含 "WHERE ..." 前缀或只写条件表达式（函数会自动拼接）
 // 示例调用： total, err := q.Count(ctx, "id = ?", id)
 // 支持当只传入一个切片参数时自动展开： q.Count(ctx, "id IN (?)", []int{1,2,3})
-func (r *Repository[DTO, ENTITY]) Count(ctx context.Context, baseWhere string, whereArgs ...any) (uint64, error) {
+func (r *Repository[DTO, ENTITY]) Count(ctx context.Context, baseWhere string, whereArgs ...any) (int64, error) {
+	return r.countInternal(ctx, baseWhere, true, whereArgs...)
+}
+
+func (r *Repository[DTO, ENTITY]) countInternal(ctx context.Context, baseWhere string, injectTenant bool, whereArgs ...any) (int64, error) {
 	if r.client == nil {
 		return 0, errors.New("doris client is nil")
 	}
@@ -116,11 +120,13 @@ func (r *Repository[DTO, ENTITY]) Count(ctx context.Context, baseWhere string, w
 		}
 	}
 
-	// 租户行级强制：tenant-scoped 实体追加 tenant_id 谓词。
-	var err2 error
-	baseWhere, whereArgs, err2 = InjectTenantFilterIntoBaseWhere[ENTITY](ctx, baseWhere, whereArgs)
-	if err2 != nil {
-		return 0, err2
+	// 租户行级强制：tenant-scoped 实体追加 tenant_id 谓词（避免 ListWithPaging 重复注入）。
+	if injectTenant {
+		var err2 error
+		baseWhere, whereArgs, err2 = InjectTenantFilterIntoBaseWhere[ENTITY](ctx, baseWhere, whereArgs)
+		if err2 != nil {
+			return 0, err2
+		}
 	}
 
 	aSql := "SELECT COUNT(1) FROM " + r.table
@@ -135,7 +141,7 @@ func (r *Repository[DTO, ENTITY]) Count(ctx context.Context, baseWhere string, w
 	}
 
 	// 使用底层连接执行查询
-	var cnt uint64
+	var cnt int64
 	err := r.client.GetContext(ctx, &cnt, aSql, whereArgs...)
 	if err != nil {
 		log.Error(context.Background(), fmt.Sprintf("doris count query failed: %v", err))
@@ -182,9 +188,9 @@ func (r *Repository[DTO, ENTITY]) ListWithPaging(ctx context.Context, req *pagin
 		return nil, err
 	}
 
-	// 计数
+	// 计数（tenant_id 已注入 queryBuilder，跳过二次注入）
 	aSql, args := queryBuilder.BuildWhereParam()
-	total, err := r.Count(ctx, aSql, args...)
+	total, err := r.countInternal(ctx, aSql, false, args...)
 	if err != nil {
 		log.Error(context.Background(), fmt.Sprintf("count query failed: %v", err))
 		return nil, err
@@ -249,7 +255,7 @@ func (r *Repository[DTO, ENTITY]) ListWithPaging(ctx context.Context, req *pagin
 
 	res := &PagingResult[DTO]{
 		Items: dtos,
-		Total: uint64(total),
+		Total: total,
 	}
 	return res, nil
 }
@@ -290,9 +296,9 @@ func (r *Repository[DTO, ENTITY]) ListWithPagination(ctx context.Context, req *p
 		return nil, err
 	}
 
-	// 计数
+	// 计数（tenant_id 已注入 queryBuilder，跳过二次注入）
 	aSql, args := queryBuilder.BuildWhereParam()
-	total, err := r.Count(ctx, aSql, args...)
+	total, err := r.countInternal(ctx, aSql, false, args...)
 	if err != nil {
 		log.Error(context.Background(), fmt.Sprintf("count query failed: %v", err))
 		return nil, err
@@ -356,7 +362,7 @@ func (r *Repository[DTO, ENTITY]) ListWithPagination(ctx context.Context, req *p
 
 	res := &PagingResult[DTO]{
 		Items: dtos,
-		Total: uint64(total),
+		Total: total,
 	}
 	return res, nil
 }
