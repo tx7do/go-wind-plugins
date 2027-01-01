@@ -4,17 +4,17 @@
 
 # Go Wind Plugins · 风行插件库
 
+**go-wind 官方插件库：配置、注册、日志、指标、传输、追踪六大域——一个模块一块积木，随意更换引擎**
+
+[![License](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](./LICENSE)
+[![Go Version](https://img.shields.io/badge/Go-1.26+-00ADD8?style=flat-square&logo=Go)](https://go.dev/)
+[![Framework](https://img.shields.io/badge/Framework-go--wind-00ADD8?style=flat-square)](https://github.com/tx7do/go-wind)
+[![Last Commit](https://img.shields.io/github/last-commit/tx7do/go-wind-plugins?style=flat-square)](https://github.com/tx7do/go-wind-plugins/commits/main)
+[![PRs Welcome](https://img.shields.io/badge/PRs-Welcome-brightgreen?style=flat-square)](https://makeapullrequest.com)
+
 [English](./README.md) | **中文** | [日本語](./README_ja.md)
 
 </div>
-
-<p align="center">
-  <img src="https://img.shields.io/badge/Go-1.26+-00ADD8?style=flat-square&logo=Go" alt="Go Version" />
-  <img src="https://img.shields.io/badge/Framework-go--wind-00ADD8?style=flat-square" alt="go-wind" />
-  <img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" alt="License" />
-  <img src="https://img.shields.io/github/last-commit/tx7do/go-wind-plugins?style=flat-square" alt="Last Commit" />
-  <img src="https://img.shields.io/badge/PRs-Welcome-brightgreen?style=flat-square" alt="PRs Welcome" />
-</p>
 
 ---
 
